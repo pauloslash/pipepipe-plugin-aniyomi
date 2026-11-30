@@ -118,7 +118,7 @@ final class ImplClassLoader extends DexClassLoader {
     @Override
     protected Class<?> loadClass(final String name, final boolean resolve)
             throws ClassNotFoundException {
-        synchronized (getClassLoadingLock(name)) {
+        synchronized (this) {
             Class<?> c = findLoadedClass(name);
             if (c == null) {
                 if (fromHost(name)) {

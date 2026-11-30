@@ -209,6 +209,7 @@ class EpisodeStreamExtractor(service: StreamingService, linkHandler: LinkHandler
     private val parsed = Urls.parse(linkHandler.url) ?: throw ExtractionException("Bad url")
     private lateinit var s: LoadedSource
     private var videos: List<Video> = emptyList()
+    private var hlsByUrl: Map<String, Boolean> = emptyMap()
 
     override fun onFetchPage(downloader: Downloader) {
         s = AniyomiRuntime.source(parsed.sourceId!!)
@@ -217,6 +218,7 @@ class EpisodeStreamExtractor(service: StreamingService, linkHandler: LinkHandler
             name = parsed.param("n") ?: ""
         }
         videos = Anime.videos(s, episode)
+        hlsByUrl = Anime.probeHls(videos.take(PROBE_LIMIT).map { it.videoUrl to headersOf(it) })
         if (videos.isEmpty()) {
             throw ContentNotAvailableException("A fonte ${s.name} não encontrou vídeos para este episódio")
         }
@@ -251,7 +253,8 @@ class EpisodeStreamExtractor(service: StreamingService, linkHandler: LinkHandler
     override fun getVideoStreams(): List<VideoStream> = videos.mapIndexed { index, video ->
         val url = video.videoUrl
         val path = url.substringBefore('?').lowercase()
-        val hls = ".m3u8" in path || "m3u8" in url.lowercase()
+        // many hosts disguise HLS playlists (e.g. as .jpg): trust the probe when there is one
+        val hls = hlsByUrl[url] ?: (".m3u8" in path || "m3u8" in url.lowercase())
         VideoStream.Builder()
             .setId("aniyomi-$index")
             .setContent(url, true)
@@ -298,6 +301,8 @@ class EpisodeStreamExtractor(service: StreamingService, linkHandler: LinkHandler
 // ---------------------------------------------------------------------------------------------
 // Search: every source at once
 // ---------------------------------------------------------------------------------------------
+
+private const val PROBE_LIMIT = 8
 
 class AniyomiSearchExtractor(service: StreamingService, linkHandler: SearchQueryHandler) :
     SearchExtractor(service, linkHandler) {

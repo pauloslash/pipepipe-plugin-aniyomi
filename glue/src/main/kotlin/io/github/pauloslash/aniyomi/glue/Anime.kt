@@ -6,6 +6,8 @@ import eu.kanade.tachiyomi.animesource.model.SAnime
 import eu.kanade.tachiyomi.animesource.model.SEpisode
 import eu.kanade.tachiyomi.animesource.model.Video
 import eu.kanade.tachiyomi.animesource.online.AnimeHttpSource
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.schabi.newpipe.extractor.exceptions.ExtractionException
@@ -38,8 +40,9 @@ object Anime {
         call("Detalhes") { s.source.getAnimeDetails(anime) }
     }.getOrNull()?.also {
         // details may leave out what the list had
-        if (it.url.isEmpty()) it.url = anime.url
-        if (it.title.isEmpty()) it.title = anime.title
+        // (extensions often return a new SAnime with only the details set)
+        if (runCatching { it.url }.getOrNull().isNullOrEmpty()) it.url = anime.url
+        if (runCatching { it.title }.getOrNull().isNullOrEmpty()) it.title = anime.title
         if (it.thumbnail_url.isNullOrEmpty()) it.thumbnail_url = anime.thumbnail_url
     } ?: anime
 
@@ -103,6 +106,36 @@ object Anime {
                     ?.let { resolved.videoUrl = it }
             }
             resolved.takeIf { hasUrl(it) }
+        }
+    }
+
+    /**
+     * Whether each url serves an HLS playlist, read from its first bytes (null when the probe
+     * failed). Hosts often serve HLS under misleading names such as ".jpg".
+     */
+    fun probeHls(videos: List<Pair<String, Map<String, String>>>): Map<String, Boolean> {
+        val client = AniyomiRuntime.network.client.newBuilder()
+            .callTimeout(10, java.util.concurrent.TimeUnit.SECONDS)
+            .build()
+        return runBlocking(kotlinx.coroutines.Dispatchers.IO) {
+            videos.distinctBy { it.first }.map { (url, headers) ->
+                async {
+                    url to runCatching {
+                        val request = okhttp3.Request.Builder().url(url).apply {
+                            headers.forEach { (k, v) -> header(k, v) }
+                            header("Range", "bytes=0-1023")
+                        }.build()
+                        client.newCall(request).execute().use { response ->
+                            val type = response.header("Content-Type").orEmpty().lowercase()
+                            val start = response.body.source().let { src ->
+                                src.request(16)
+                                src.buffer.snapshot().utf8().take(16)
+                            }
+                            "mpegurl" in type || start.trimStart().startsWith("#EXTM3U")
+                        }
+                    }.getOrNull()
+                }
+            }.awaitAll().mapNotNull { (url, hls) -> hls?.let { url to it } }.toMap()
         }
     }
 
