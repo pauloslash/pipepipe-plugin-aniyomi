@@ -85,7 +85,7 @@ object AniyomiRuntime {
     // ---- small cache of the last loaded sources, used to build the kiosk list quickly ----
 
     @Serializable
-    data class CachedSource(val id: Long, val name: String, val lang: String, val supportsLatest: Boolean)
+    data class CachedSource(val id: Long, val name: String, val lang: String, val supportsLatest: Boolean, val nsfw: Boolean = false)
 
     private val cacheFile: File get() = File(app.filesDir, "aniyomi-plugin/sources.json")
 
@@ -102,7 +102,7 @@ object AniyomiRuntime {
     }
 
     private fun saveCache(list: List<LoadedSource>) {
-        val items = list.map { CachedSource(it.id, it.name, it.lang, it.source.supportsLatest) }
+        val items = list.map { CachedSource(it.id, it.name, it.lang, it.source.supportsLatest, it.nsfw) }
         cached = items
         runCatching {
             cacheFile.parentFile?.mkdirs()

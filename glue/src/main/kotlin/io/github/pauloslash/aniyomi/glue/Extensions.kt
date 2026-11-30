@@ -114,8 +114,30 @@ class ExtensionLoader(
         val result = LinkedHashMap<Long, LoadedSource>()
         val loadedPkgs = HashSet<String>()
 
+        // The repositories first: an installed extension older than the one in a repository is
+        // skipped (old versions often point to a site address that no longer works)
+        val repoEntries = selection.repositories.mapNotNull { repoUrl ->
+            runCatching { repoUrl to repoIndex(repoUrl) }
+                .onFailure { Log.w(TAG, "Could not read repository $repoUrl", it) }
+                .getOrNull()
+        }
+        val repoCodes = HashMap<String, Long>()
+        repoEntries.forEach { (_, list) ->
+            list.forEach { repoCodes[it.pkg] = maxOf(repoCodes[it.pkg] ?: 0L, it.code) }
+        }
+
+        val installed = if (selection.useInstalled) installedExtensions() else emptyList()
+        val installedPkgs = installed.mapTo(HashSet()) { it.packageName }
+        // "*" with extensions installed on the device: the repositories only bring newer versions
+        // of those (not every extension of the repository)
+        val onlyUpdates = installed.isNotEmpty() &&
+            (selection.extensions.isEmpty() || selection.extensions.any { it == "*" })
+
         if (selection.useInstalled) {
-            for (info in installedExtensions()) {
+            for (info in installed) {
+                @Suppress("DEPRECATION")
+                val installedCode = if (Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()
+                if ((repoCodes[info.packageName] ?: 0L) > installedCode) continue
                 val app = info.applicationInfo ?: continue
                 val name = app.loadLabel(context.packageManager).toString()
                 val nsfw = app.metaData?.getInt(META_NSFW, 0) == 1
@@ -133,13 +155,11 @@ class ExtensionLoader(
             }
         }
 
-        for (repoUrl in selection.repositories) {
-            val entries = runCatching { repoIndex(repoUrl) }
-                .onFailure { Log.w(TAG, "Could not read repository $repoUrl", it) }
-                .getOrNull() ?: continue
+        for ((repoUrl, entries) in repoEntries) {
             val base = repoUrl.substringBeforeLast('/')
             for (ext in entries) {
                 if (ext.pkg in loadedPkgs) continue
+                if (onlyUpdates && ext.pkg !in installedPkgs) continue
                 if (!selection.wantsExtension(ext.name, ext.pkg, ext.lang, ext.nsfw == 1)) continue
                 runCatching {
                     val apk = download(ext, base)

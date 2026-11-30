@@ -21,7 +21,7 @@ class SourceItem(private val s: LoadedSource) : ChannelInfoItemExtractor {
     override fun isVerified(): Boolean = false
 
     companion object {
-        fun displayName(s: LoadedSource): String = "${s.name} (${s.lang})"
+        fun displayName(s: LoadedSource): String = (if (s.nsfw) ADULT_MARK else "") + "${s.name} (${s.lang})"
     }
 }
 
@@ -71,3 +71,6 @@ fun dateOf(millis: Long): DateWrapper? {
     calendar.timeInMillis = millis
     return DateWrapper(calendar)
 }
+
+/** Prefix of adult (NSFW) sources in the menu and lists. */
+const val ADULT_MARK = "\uD83D\uDD1E "

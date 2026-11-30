@@ -76,7 +76,7 @@ class SourcesKiosk(service: StreamingService, linkHandler: ListLinkHandler, kios
 
     override fun getInitialPage(): InfoItemsPage<ChannelInfoItem> {
         val collector = ChannelInfoItemsCollector(serviceId)
-        sources.forEach { collector.commit(SourceItem(it)) }
+        sources.sortedBy { it.nsfw }.forEach { collector.commit(SourceItem(it)) }
         return InfoItemsPage(collector, null)
     }
 
