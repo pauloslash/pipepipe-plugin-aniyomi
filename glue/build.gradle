@@ -1,0 +1,21 @@
+// The PipePipe service backed by Aniyomi extensions.
+plugins {
+    id 'org.jetbrains.kotlin.jvm'
+    id 'org.jetbrains.kotlin.plugin.serialization'
+}
+
+dependencies {
+    implementation project(':aniyomi-api')
+    // provided by the host at runtime
+    compileOnly 'com.github.InfinityLoop1308.PipePipeExtractor:extractor'
+    compileOnly "com.github.TeamNewPipe:nanojson:$nanojsonVersion"
+    compileOnly "com.github.spotbugs:spotbugs-annotations:$spotbugsVersion"
+    compileOnly files(rootProject.androidJar)
+    compileOnly project(':android-stubs')
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
+    }
+}

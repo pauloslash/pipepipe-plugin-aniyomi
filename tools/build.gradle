@@ -1,0 +1,22 @@
+dependencies {
+    implementation "com.github.InfinityLoop1308.PipePipeExtractor:extractor"
+    implementation "com.github.TeamNewPipe:nanojson:$nanojsonVersion"
+    implementation 'org.bouncycastle:bcprov-jdk18on:1.85'
+}
+
+def signingKey = providers.gradleProperty('pluginSigningKey')
+        .orElse(System.getProperty('user.home') + '/.config/pipepipe-fork/plugin-signing.key')
+
+// No genKey task on purpose: the key in ~/.config/pipepipe-fork is shared by all our plugins
+// and the app pins it on first install. Never replace it.
+
+tasks.register('index', JavaExec) {
+    group = 'plugin'
+    description = 'Sign all packages in build/repo and write build/repo/index.json'
+    dependsOn rootProject.tasks.named('assembleRepo')
+    classpath = sourceSets.main.runtimeClasspath
+    mainClass = 'org.pipepipe.plugin.tools.PluginTool'
+    args 'index', signingKey.get(),
+            rootProject.layout.buildDirectory.dir('repo').get().asFile.path,
+            providers.gradleProperty('repoName').get()
+}

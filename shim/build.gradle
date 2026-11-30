@@ -1,0 +1,6 @@
+// Entry point loaded by the host: unpacks aniyomi-impl.zip and loads it child-first.
+dependencies {
+    compileOnly 'com.github.InfinityLoop1308.PipePipeExtractor:extractor'
+    compileOnly "com.github.spotbugs:spotbugs-annotations:$spotbugsVersion"
+    compileOnly files(rootProject.androidJar)
+}

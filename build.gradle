@@ -1,0 +1,182 @@
+// Builds the Aniyomi plugin into a PipePipe plugin package (.ppp).
+//
+//   ./gradlew assembleRepo     -> build/repo/aniyomi-<versionCode>.ppp
+//   ./gradlew :tools:index     -> build/repo/index.json (signed with
+//                                 ~/.config/pipepipe-fork/plugin-signing.key)
+//
+// Package layout:
+//   classes.dex        the shim (Java): entry class + child-first class loader
+//   aniyomi-impl.zip   classes*.dex + java resources of everything else:
+//                        - "libs" group: Aniyomi's source API and the libraries Aniyomi extensions
+//                          link to (Kotlin, coroutines, kotlinx.serialization, OkHttp, RxJava 1,
+//                          Injekt, jsoup, NanoHTTPD). min-api 26, NOT desugared, so that their
+//                          signatures are the ones the extensions were compiled against.
+//                        - "glue" group: the PipePipe service. min-api 24 with the host's desugared
+//                          library, so that it links to the host's extractor (j$ types).
+//   plugin.json, icon.png
+
+plugins {
+    id 'org.jetbrains.kotlin.jvm' version '2.4.0' apply false
+    id 'org.jetbrains.kotlin.plugin.serialization' version '2.4.0' apply false
+}
+
+def sdkDir = System.getenv('ANDROID_HOME') ?: "${System.getProperty('user.home')}/Android/Sdk"
+ext.androidJar = file("$sdkDir/platforms/${androidPlatform}/android.jar")
+
+allprojects {
+    repositories {
+        google()
+        mavenCentral()
+        maven { url 'https://jitpack.io' }
+    }
+}
+
+subprojects {
+    apply plugin: 'java-library'
+    java {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+        // the extractor is built for JVM 25; only its API is used here and d8 takes both
+        disableAutoTargetJvm()
+    }
+    tasks.withType(JavaCompile).configureEach {
+        options.encoding = 'UTF-8'
+    }
+}
+
+configurations {
+    desugarConfig
+    // D8 from the Android Gradle plugin: the build-tools one may not read Java 25 class files
+    // (the extractor is compiled for Java 25)
+    d8Tool { transitive = false }
+}
+
+dependencies {
+    desugarConfig "com.android.tools:desugar_jdk_libs_configuration:$desugarJdkLibsVersion"
+    d8Tool "com.android.tools.build:builder:$agpVersion"
+}
+
+def d8Command = { ->
+    [new File(System.getProperty('java.home'), 'bin/java').path, '-Xmx2g',
+     '-cp', configurations.d8Tool.singleFile.path, 'com.android.tools.r8.D8']
+}
+
+def manifestJson = new groovy.json.JsonSlurper().parse(file('plugin/plugin.json'))
+
+def extractDesugarConfig = tasks.register('extractDesugarConfig', Copy) {
+    from({ zipTree(configurations.desugarConfig.singleFile) }) {
+        include 'META-INF/desugar/d8/desugar.json'
+        eachFile { it.path = it.name }
+    }
+    includeEmptyDirs = false
+    into layout.buildDirectory.dir('desugar')
+}
+
+def apiProject = project(':aniyomi-api')
+def glueProject = project(':glue')
+def shimProject = project(':shim')
+
+// jars of the "libs" group: the Aniyomi API and its runtime dependencies
+def libJars = files(apiProject.tasks.named('jar'), apiProject.configurations.named('runtimeClasspath'))
+
+def dexLibs = tasks.register('dexLibs', Exec) {
+    dependsOn apiProject.tasks.named('jar')
+    def out = layout.buildDirectory.dir('dex/libs')
+    inputs.files(libJars)
+    outputs.dir(out)
+    doFirst {
+        def o = out.get().asFile
+        project.delete(o)
+        o.mkdirs()
+        def cmd = d8Command() + ['--release', '--min-api', '26', '--lib', androidJar.path,
+                   '--output', o.path]
+        libJars.files.each { cmd += it.path }
+        commandLine cmd
+    }
+}
+
+def dexGlue = tasks.register('dexGlue', Exec) {
+    dependsOn glueProject.tasks.named('jar'), extractDesugarConfig
+    def jar = glueProject.tasks.named('jar').flatMap { it.archiveFile }
+    def out = layout.buildDirectory.dir('dex/glue')
+    inputs.file(jar)
+    inputs.files(glueProject.configurations.named('compileClasspath'))
+    outputs.dir(out)
+    doFirst {
+        def o = out.get().asFile
+        project.delete(o)
+        o.mkdirs()
+        def cmd = d8Command() + ['--release', '--min-api', '24', '--lib', androidJar.path,
+                   '--desugared-lib', layout.buildDirectory.file('desugar/desugar.json').get().asFile.path,
+                   '--output', o.path]
+        glueProject.configurations.compileClasspath.files.each {
+            if (it.exists()) cmd += ['--classpath', it.path]
+        }
+        cmd += jar.get().asFile.path
+        commandLine cmd
+    }
+}
+
+def dexShim = tasks.register('dexShim', Exec) {
+    dependsOn shimProject.tasks.named('jar'), extractDesugarConfig
+    def jar = shimProject.tasks.named('jar').flatMap { it.archiveFile }
+    def out = layout.buildDirectory.dir('dex/shim')
+    inputs.file(jar)
+    outputs.dir(out)
+    doFirst {
+        def o = out.get().asFile
+        project.delete(o)
+        o.mkdirs()
+        def cmd = d8Command() + ['--release', '--min-api', '24', '--lib', androidJar.path,
+                   '--desugared-lib', layout.buildDirectory.file('desugar/desugar.json').get().asFile.path,
+                   '--output', o.path]
+        shimProject.configurations.compileClasspath.files.each {
+            if (it.exists()) cmd += ['--classpath', it.path]
+        }
+        cmd += jar.get().asFile.path
+        commandLine cmd
+    }
+}
+
+// classes.dex, classes2.dex, ... must be consecutive: libs first, then glue
+def implZip = tasks.register('implZip', Zip) {
+    dependsOn dexLibs, dexGlue
+    archiveFileName = 'aniyomi-impl.zip'
+    destinationDirectory = layout.buildDirectory.dir('impl')
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+    def libsDir = layout.buildDirectory.dir('dex/libs')
+    def glueDir = layout.buildDirectory.dir('dex/glue')
+    from(libsDir) { include '*.dex' }
+    from(glueDir) {
+        include '*.dex'
+        rename { name ->
+            def count = libsDir.get().asFile.listFiles().count { it.name.endsWith('.dex') }
+            def index = name == 'classes.dex' ? 1 : (name - 'classes' - '.dex') as int
+            "classes${count + index}.dex"
+        }
+    }
+    // java resources of the libraries (e.g. OkHttp's public suffix list, service files)
+    from({ libJars.files.collect { zipTree(it) } }) {
+        exclude '**/*.class', 'META-INF/*.SF', 'META-INF/*.RSA', 'META-INF/*.DSA',
+                'META-INF/MANIFEST.MF', 'META-INF/versions/**', 'module-info.class'
+    }
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+}
+
+tasks.register('pluginPackage', Zip) {
+    group = 'plugin'
+    dependsOn dexShim, implZip
+    archiveFileName = "aniyomi-${manifestJson.versionCode}.ppp"
+    destinationDirectory = layout.buildDirectory.dir('repo')
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+    from(layout.buildDirectory.dir('dex/shim')) { include 'classes.dex' }
+    from(implZip)
+    from('plugin') { include 'plugin.json', 'icon.png' }
+}
+
+tasks.register('assembleRepo') {
+    group = 'plugin'
+    dependsOn 'pluginPackage'
+}

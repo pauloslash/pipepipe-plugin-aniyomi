@@ -1,0 +1,12 @@
+rootProject.name = 'aniyomi'
+
+include 'tools', 'android-stubs', 'aniyomi-api', 'glue', 'shim'
+
+// The plugin API comes from the local PipePipeExtractor checkout (the one the fork app is built
+// with). Override with extractorDir=... in local.properties.
+def localProps = new Properties()
+def localPropsFile = file('local.properties')
+if (localPropsFile.exists()) {
+    localPropsFile.withInputStream { localProps.load(it) }
+}
+includeBuild(localProps.getProperty('extractorDir') ?: '../../pipepipe/PipePipeExtractor')

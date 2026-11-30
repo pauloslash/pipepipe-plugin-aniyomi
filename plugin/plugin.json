@@ -1,0 +1,46 @@
+{
+  "pluginId": "io.github.pauloslash.aniyomi",
+  "name": "Aniyomi",
+  "versionCode": 1,
+  "versionName": "0.1.0",
+  "apiVersion": "1.0",
+  "author": "pauloslash",
+  "entryClass": "io.github.pauloslash.aniyomi.AniyomiPlugin",
+  "description": "Animes e vídeos das extensões do Aniyomi, sem precisar do app Aniyomi.",
+  "icon": "icon.png",
+  "settings": [
+    {
+      "key": "repositories",
+      "type": "string",
+      "title": "Repositórios de extensões",
+      "summary": "URLs de index.min.json de repositórios de extensões do Aniyomi, separadas por vírgula ou espaço"
+    },
+    {
+      "key": "extensions",
+      "type": "string",
+      "title": "Extensões a usar",
+      "summary": "Nomes ou pacotes separados por vírgula; * = todas as do idioma escolhido",
+      "default": "*"
+    },
+    {
+      "key": "languages",
+      "type": "string",
+      "title": "Idiomas",
+      "summary": "Códigos separados por vírgula (ex.: pt-BR, all, en); vazio = todos",
+      "default": "pt-BR, all"
+    },
+    {
+      "key": "show_nsfw",
+      "type": "boolean",
+      "title": "Mostrar fontes +18",
+      "default": "false"
+    },
+    {
+      "key": "use_installed",
+      "type": "boolean",
+      "title": "Usar extensões instaladas no aparelho",
+      "summary": "Além das baixadas dos repositórios (só as que o Android deixar o app ver)",
+      "default": "true"
+    }
+  ]
+}

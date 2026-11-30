@@ -1,0 +1,264 @@
+package io.github.pauloslash.aniyomi.glue
+
+import android.content.Context
+import android.content.pm.PackageInfo
+import android.content.pm.PackageManager
+import android.os.Build
+import android.util.Log
+import dalvik.system.DexClassLoader
+import eu.kanade.tachiyomi.animesource.AnimeCatalogueSource
+import eu.kanade.tachiyomi.animesource.AnimeSource
+import eu.kanade.tachiyomi.animesource.AnimeSourceFactory
+import eu.kanade.tachiyomi.network.GET
+import eu.kanade.tachiyomi.network.NetworkHelper
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import java.io.File
+import java.util.zip.ZipFile
+
+/** One source of a loaded extension. */
+class LoadedSource(
+    val source: AnimeCatalogueSource,
+    val extensionName: String,
+    val pkg: String,
+    val libVersion: Double,
+    val iconUrl: String?,
+    val nsfw: Boolean,
+) {
+    val id: Long get() = source.id
+    val name: String get() = source.name
+    val lang: String get() = source.lang
+}
+
+/** Entry of an Aniyomi extension repository (index.min.json). */
+@Serializable
+data class RepoExtension(
+    val name: String,
+    val pkg: String,
+    val apk: String,
+    val lang: String = "all",
+    val code: Long = 0,
+    val version: String = "",
+    val nsfw: Int = 0,
+    val sources: List<RepoSource> = emptyList(),
+)
+
+@Serializable
+data class RepoSource(
+    val name: String = "",
+    val lang: String = "",
+    val id: String = "",
+    val baseUrl: String = "",
+)
+
+/** What the user chose in the plugin settings. */
+class Selection(
+    val repositories: List<String>,
+    val extensions: List<String>,
+    val languages: List<String>,
+    val showNsfw: Boolean,
+    val useInstalled: Boolean,
+) {
+    fun wantsExtension(name: String, pkg: String, lang: String, nsfw: Boolean): Boolean {
+        if (nsfw && !showNsfw) return false
+        if (languages.isNotEmpty() && languages.none { it.equals(lang, ignoreCase = true) }) {
+            return false
+        }
+        if (extensions.isEmpty() || extensions.any { it == "*" }) return true
+        val shortName = name.removePrefix("Aniyomi: ").trim()
+        return extensions.any { wanted ->
+            wanted.equals(pkg, ignoreCase = true) ||
+                pkg.endsWith(".$wanted", ignoreCase = true) ||
+                wanted.equals(shortName, ignoreCase = true) ||
+                wanted.equals(name, ignoreCase = true)
+        }
+    }
+
+    fun wantsSourceLang(lang: String): Boolean =
+        languages.isEmpty() || lang.equals("all", true) ||
+            languages.any { it.equals(lang, ignoreCase = true) || it.equals("all", true) }
+
+    companion object {
+        private fun split(value: String?) =
+            (value ?: "").split(',', ';', '\n', ' ').map { it.trim() }.filter { it.isNotEmpty() }
+
+        fun from(prefs: org.schabi.newpipe.extractor.plugin.PluginPreferences) = Selection(
+            repositories = split(prefs.getString("repositories")),
+            extensions = split(prefs.getString("extensions")),
+            languages = split(prefs.getString("languages")),
+            showNsfw = prefs.getBoolean("show_nsfw"),
+            useInstalled = prefs.getBoolean("use_installed"),
+        )
+    }
+}
+
+/**
+ * Finds, downloads and loads Aniyomi extensions:
+ * - from the repositories in the settings: the APK is downloaded into the app files and loaded
+ *   without installing it;
+ * - from extension apps installed on the device, when Android lets the app see them.
+ */
+class ExtensionLoader(
+    private val context: Context,
+    private val implLoader: ClassLoader,
+    private val network: NetworkHelper,
+    private val json: Json,
+) {
+    private val root = File(context.filesDir, "aniyomi-plugin")
+    private val extDir = File(root, "ext")
+    private val repoDir = File(root, "repos")
+
+    fun load(selection: Selection): List<LoadedSource> {
+        extDir.mkdirs()
+        repoDir.mkdirs()
+        val result = LinkedHashMap<Long, LoadedSource>()
+        val loadedPkgs = HashSet<String>()
+
+        if (selection.useInstalled) {
+            for (info in installedExtensions()) {
+                val app = info.applicationInfo ?: continue
+                val name = app.loadLabel(context.packageManager).toString()
+                val nsfw = app.metaData?.getInt(META_NSFW, 0) == 1
+                if (!selection.wantsExtension(name, info.packageName, "all", nsfw) &&
+                    !selection.wantsExtension(name, info.packageName, langOfPkg(info.packageName), nsfw)
+                ) {
+                    continue
+                }
+                runCatching {
+                    loadApk(File(app.sourceDir), info, app.nativeLibraryDir, name, null, nsfw)
+                }.onSuccess { sources ->
+                    loadedPkgs += info.packageName
+                    sources.forEach { result[it.id] = it }
+                }.onFailure { Log.w(TAG, "Could not load installed ${info.packageName}", it) }
+            }
+        }
+
+        for (repoUrl in selection.repositories) {
+            val entries = runCatching { repoIndex(repoUrl) }
+                .onFailure { Log.w(TAG, "Could not read repository $repoUrl", it) }
+                .getOrNull() ?: continue
+            val base = repoUrl.substringBeforeLast('/')
+            for (ext in entries) {
+                if (ext.pkg in loadedPkgs) continue
+                if (!selection.wantsExtension(ext.name, ext.pkg, ext.lang, ext.nsfw == 1)) continue
+                runCatching {
+                    val apk = download(ext, base)
+                    val info = context.packageManager.getPackageArchiveInfo(
+                        apk.path, PackageManager.GET_META_DATA,
+                    ) ?: error("Not an APK: ${apk.name}")
+                    info.applicationInfo?.let {
+                        it.sourceDir = apk.path
+                        it.publicSourceDir = apk.path
+                    }
+                    loadApk(
+                        apk, info, extractNativeLibs(apk, ext.pkg), ext.name,
+                        "$base/icon/${ext.pkg}.png", ext.nsfw == 1,
+                    )
+                }.onSuccess { sources ->
+                    loadedPkgs += ext.pkg
+                    sources.forEach { result[it.id] = it }
+                }.onFailure { Log.w(TAG, "Could not load ${ext.pkg} from $repoUrl", it) }
+            }
+        }
+        return result.values.filter { selection.wantsSourceLang(it.lang) }
+            .sortedWith(compareBy({ it.name.lowercase() }, { it.lang }))
+    }
+
+    private fun langOfPkg(pkg: String): String =
+        pkg.removePrefix("eu.kanade.tachiyomi.animeextension.").substringBefore('.')
+
+    @Suppress("DEPRECATION")
+    private fun installedExtensions(): List<PackageInfo> {
+        val flags = PackageManager.GET_CONFIGURATIONS or PackageManager.GET_META_DATA
+        return runCatching { context.packageManager.getInstalledPackages(flags) }
+            .getOrDefault(emptyList())
+            .filter { pkg -> pkg.reqFeatures.orEmpty().any { it.name == FEATURE } }
+    }
+
+    /** Reads a repository index, falling back to the last copy when offline. */
+    private fun repoIndex(url: String): List<RepoExtension> {
+        val cache = File(repoDir, Integer.toHexString(url.hashCode()) + ".json")
+        val text = runCatching {
+            network.client.newCall(GET(url)).execute().use { response ->
+                if (!response.isSuccessful) error("HTTP ${response.code}")
+                response.body.string()
+            }.also { cache.writeText(it) }
+        }.getOrElse { e -> if (cache.isFile) cache.readText() else throw e }
+        return json.decodeFromString<List<RepoExtension>>(text)
+    }
+
+    /** The APK of an extension version, downloaded once; older versions are removed. */
+    private fun download(ext: RepoExtension, base: String): File {
+        val target = File(extDir, "${ext.pkg}-${ext.code}.apk")
+        if (target.isFile) return target
+        val tmp = File(extDir, "${ext.pkg}.tmp")
+        network.client.newCall(GET("$base/apk/${ext.apk}")).execute().use { response ->
+            if (!response.isSuccessful) error("HTTP ${response.code} for ${ext.apk}")
+            tmp.outputStream().use { out -> response.body.byteStream().copyTo(out) }
+        }
+        extDir.listFiles { f -> f.name.startsWith("${ext.pkg}-") }?.forEach { it.delete() }
+        // Android 14+ refuses to load writable code
+        tmp.setReadOnly()
+        if (!tmp.renameTo(target)) error("Could not save ${target.name}")
+        return target
+    }
+
+    /** Native libraries of a downloaded APK, for the device ABI (null if it has none). */
+    private fun extractNativeLibs(apk: File, pkg: String): String? {
+        val dir = File(extDir, "$pkg-lib")
+        ZipFile(apk).use { zip ->
+            val abi = Build.SUPPORTED_ABIS.firstOrNull { abi ->
+                zip.entries().asSequence().any { it.name.startsWith("lib/$abi/") }
+            } ?: return null
+            val stamp = File(dir, ".from-${apk.name}")
+            if (stamp.isFile) return dir.path
+            dir.deleteRecursively()
+            dir.mkdirs()
+            zip.entries().asSequence()
+                .filter { it.name.startsWith("lib/$abi/") && it.name.endsWith(".so") }
+                .forEach { entry ->
+                    val out = File(dir, entry.name.substringAfterLast('/'))
+                    zip.getInputStream(entry).use { input ->
+                        out.outputStream().use { input.copyTo(it) }
+                    }
+                    out.setReadOnly()
+                }
+            stamp.createNewFile()
+            return dir.path
+        }
+    }
+
+    private fun loadApk(
+        apk: File,
+        info: PackageInfo,
+        nativeLibDir: String?,
+        name: String,
+        iconUrl: String?,
+        nsfw: Boolean,
+    ): List<LoadedSource> {
+        val meta = info.applicationInfo?.metaData ?: error("No metadata")
+        val classes = meta.getString(META_CLASS) ?: error("Not an Aniyomi extension")
+        val libVersion = info.versionName?.substringBeforeLast('.')?.toDoubleOrNull() ?: 0.0
+        if (libVersion < LIB_MIN) error("Extension lib $libVersion is too old")
+        val loader = DexClassLoader(apk.path, null, nativeLibDir, implLoader)
+        val shortName = name.removePrefix("Aniyomi: ").trim()
+        return classes.split(';').map { it.trim() }.filter { it.isNotEmpty() }.flatMap { cls ->
+            val fullName = if (cls.startsWith(".")) info.packageName + cls else cls
+            when (val obj = Class.forName(fullName, false, loader).getDeclaredConstructor().newInstance()) {
+                is AnimeSource -> listOf(obj)
+                is AnimeSourceFactory -> obj.createSources()
+                else -> error("Unknown class $fullName")
+            }
+        }.filterIsInstance<AnimeCatalogueSource>().map {
+            LoadedSource(it, shortName, info.packageName, libVersion, iconUrl, nsfw)
+        }
+    }
+
+    companion object {
+        private const val TAG = "AniyomiPlugin"
+        const val FEATURE = "tachiyomi.animeextension"
+        private const val META_CLASS = "tachiyomi.animeextension.class"
+        private const val META_NSFW = "tachiyomi.animeextension.nsfw"
+        private const val LIB_MIN = 12.0
+    }
+}
