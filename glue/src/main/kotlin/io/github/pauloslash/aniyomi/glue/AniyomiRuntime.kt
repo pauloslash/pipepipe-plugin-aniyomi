@@ -87,6 +87,14 @@ object AniyomiRuntime {
             "A fonte $id não está carregada: confira as extensões nas configurações do plugin",
         )
 
+    /** The highest video quality for [s] (see [QualityCap]); null: no limit. */
+    fun qualityLimit(s: LoadedSource): Int? {
+        if (!::prefs.isInitialized) return null
+        // same numbering as "Fontes": adult sources at the end
+        val number = cachedSources().sortedBy { it.nsfw }.indexOfFirst { it.id == s.id } + 1
+        return QualityCap.limitFor(prefs, s, number)
+    }
+
     /** Items with a single episode shown as that video (setting "single_as_video"). */
     fun singlesAsVideos(): Boolean = !::prefs.isInitialized || prefs.getBoolean("single_as_video")
 

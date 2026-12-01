@@ -217,7 +217,7 @@ class EpisodeStreamExtractor(service: StreamingService, linkHandler: LinkHandler
             url = parsed.require("u")
             name = parsed.param("n") ?: ""
         }
-        videos = Anime.videos(s, episode)
+        videos = QualityCap.apply(Anime.videos(s, episode), AniyomiRuntime.qualityLimit(s))
         hlsByUrl = Anime.probeHls(videos.take(PROBE_LIMIT).map { it.videoUrl to headersOf(it) })
         if (videos.isEmpty()) {
             throw ContentNotAvailableException("A fonte ${s.name} não encontrou vídeos para este episódio")
