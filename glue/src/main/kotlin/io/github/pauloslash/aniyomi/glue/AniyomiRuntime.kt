@@ -78,6 +78,14 @@ object AniyomiRuntime {
             "A fonte $id não está carregada: confira as extensões nas configurações do plugin",
         )
 
+    /** Items with a single episode shown as that video (setting "single_as_video"). */
+    fun singlesAsVideos(): Boolean = !::prefs.isInitialized || prefs.getBoolean("single_as_video")
+
+    /** The "Fontes no menu" setting: names or numbers (as in "Fontes"), in the wanted order. */
+    fun menuSources(): List<String> = if (!::prefs.isInitialized) emptyList() else
+        (prefs.getString("menu_sources") ?: "").split(',', ';', '\n')
+            .map { it.trim() }.filter { it.isNotEmpty() }
+
     fun hasRepositories(): Boolean = Selection.from(prefs).let {
         it.repositories.isNotEmpty() || it.useInstalled
     }

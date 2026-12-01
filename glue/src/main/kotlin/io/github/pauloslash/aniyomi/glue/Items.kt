@@ -11,8 +11,10 @@ import java.util.Calendar
 import java.util.TimeZone
 
 /** A source, shown as a channel. */
-class SourceItem(private val s: LoadedSource) : ChannelInfoItemExtractor {
-    override fun getName(): String = displayName(s)
+class SourceItem(private val s: LoadedSource, private val number: Int = 0) : ChannelInfoItemExtractor {
+    /** With its number in "Fontes", usable in the "Fontes no menu" setting. */
+    override fun getName(): String =
+        if (number > 0) (if (s.nsfw) ADULT_MARK else "") + "$number · ${s.name} (${s.lang})" else displayName(s)
     override fun getUrl(): String = Urls.source(s.id)
     override fun getThumbnailUrl(): String? = s.iconUrl
     override fun getDescription(): String = "${s.extensionName} · ${s.lang}"
@@ -42,15 +44,19 @@ class EpisodeItem(
     private val animeUrl: String,
     private val animeTitle: String,
     private val thumbnail: String?,
+    /** The only episode of its anime: shown with the anime's name. */
+    private val single: Boolean = false,
 ) : StreamInfoItemExtractor {
-    override fun getName(): String = episodeTitle(animeTitle, episode.name)
+    override fun getName(): String =
+        if (single && animeTitle.isNotBlank()) animeTitle else episodeTitle(animeTitle, episode.name)
     override fun getUrl(): String =
         Urls.episode(s.id, episode.url, episode.name, animeUrl, animeTitle, thumbnail)
-    override fun getThumbnailUrl(): String? = episode.preview_url ?: thumbnail
+    override fun getThumbnailUrl(): String? =
+        if (single) thumbnail ?: episode.preview_url else episode.preview_url ?: thumbnail
     override fun getStreamType(): StreamType = StreamType.VIDEO_STREAM
     override fun getDuration(): Long = -1
     override fun getViewCount(): Long = -1
-    override fun getUploaderName(): String = animeTitle
+    override fun getUploaderName(): String = if (single) s.name else animeTitle
     override fun getUploaderUrl(): String = Urls.source(s.id)
     override fun getTextualUploadDate(): String? = null
     override fun getUploadDate(): DateWrapper? = dateOf(episode.date_upload)
@@ -74,3 +80,6 @@ fun dateOf(millis: Long): DateWrapper? {
 
 /** Prefix of adult (NSFW) sources in the menu and lists. */
 const val ADULT_MARK = "\uD83D\uDD1E "
+
+/** Order of the sources in "Fontes" and in the menu: adult ones at the end. */
+fun menuOrder(list: List<LoadedSource>): List<LoadedSource> = list.sortedBy { it.nsfw }

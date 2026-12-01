@@ -67,8 +67,16 @@ class AniyomiService(id: Int) : StreamingService(id, NAME, listOf(MediaCapabilit
             val cached = AniyomiRuntime.cachedSources()
             val duplicated = cached.groupBy { it.name }.filterValues { it.size > 1 }.keys
             val used = HashSet<String>()
-            // adult sources marked and at the end of the menu
-            for (s in cached.sortedBy { it.nsfw }) {
+            // adult sources marked and at the end of the menu (same order and numbers as "Fontes")
+            val all = cached.sortedBy { it.nsfw }
+            val wanted = AniyomiRuntime.menuSources()
+            val shown = if (wanted.isEmpty()) all else wanted.flatMap { w ->
+                w.toIntOrNull()?.let { n -> listOfNotNull(all.getOrNull(n - 1)) }
+                    ?: all.filter { s ->
+                        s.name.equals(w, ignoreCase = true) || "${s.name} (${s.lang})".equals(w, ignoreCase = true)
+                    }.ifEmpty { all.filter { it.name.startsWith(w, ignoreCase = true) } }
+            }.distinctBy { it.id }
+            for (s in shown) {
                 val label = (if (s.nsfw) ADULT_MARK else "") +
                     if (s.name in duplicated) "${s.name} (${s.lang})" else s.name
                 val tabs = if (s.supportsLatest) listOf(Urls.TAB_POPULAR, Urls.TAB_LATEST) else listOf(Urls.TAB_POPULAR)

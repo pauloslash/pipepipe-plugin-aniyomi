@@ -76,7 +76,7 @@ class SourcesKiosk(service: StreamingService, linkHandler: ListLinkHandler, kios
 
     override fun getInitialPage(): InfoItemsPage<ChannelInfoItem> {
         val collector = ChannelInfoItemsCollector(serviceId)
-        sources.sortedBy { it.nsfw }.forEach { collector.commit(SourceItem(it)) }
+        menuOrder(sources).forEachIndexed { i, s -> collector.commit(SourceItem(s, i + 1)) }
         return InfoItemsPage(collector, null)
     }
 
@@ -90,17 +90,17 @@ class AnimeListKiosk(
     kioskId: String,
     private val sourceId: Long,
     private val tab: String,
-) : KioskExtractor<PlaylistInfoItem>(service, linkHandler, kioskId) {
+) : KioskExtractor<InfoItem>(service, linkHandler, kioskId) {
     override fun onFetchPage(downloader: Downloader) {}
     override fun getName(): String = id
-    override fun getInitialPage(): InfoItemsPage<PlaylistInfoItem> = getPage(null)
+    override fun getInitialPage(): InfoItemsPage<InfoItem> = getPage(null)
 
-    override fun getPage(page: Page?): InfoItemsPage<PlaylistInfoItem> {
+    override fun getPage(page: Page?): InfoItemsPage<InfoItem> {
         val number = pageNumber(page)
         val s = AniyomiRuntime.source(sourceId)
         val result = Anime.list(s, tab, number)
-        val collector = PlaylistInfoItemsCollector(serviceId)
-        result.animes.forEach { collector.commit(AnimeItem(s, it)) }
+        val collector = MultiInfoItemsCollector(serviceId)
+        Singles.items(result.animes.map { s to it }).forEach { collector.commit(it) }
         return InfoItemsPage(collector, nextPage(url, number, result.hasNextPage))
     }
 }
@@ -157,7 +157,7 @@ class SourceTabExtractor(service: StreamingService, linkHandler: ListLinkHandler
         val tab = if (Urls.parse(url)?.tab == Urls.TAB_LATEST) Urls.TAB_LATEST else Urls.TAB_POPULAR
         val result = Anime.list(s, tab, number)
         val collector = MultiInfoItemsCollector(serviceId)
-        result.animes.forEach { collector.commit(AnimeItem(s, it)) }
+        Singles.items(result.animes.map { s to it }).forEach { collector.commit(it) }
         return InfoItemsPage(collector, nextPage(url, number, result.hasNextPage))
     }
 }
@@ -341,11 +341,13 @@ class AniyomiSearchExtractor(service: StreamingService, linkHandler: SearchQuery
         // interleave the sources, so that the first results of each one come first
         val lists = results.mapNotNull { (s, page) -> page?.let { s to it.animes } }
         val longest = lists.maxOfOrNull { it.second.size } ?: 0
+        val ordered = ArrayList<Pair<LoadedSource, SAnime>>()
         for (i in 0 until longest) {
             for ((s, animes) in lists) {
-                animes.getOrNull(i)?.let { collector.commit(AnimeItem(s, it)) }
+                animes.getOrNull(i)?.let { ordered += s to it }
             }
         }
+        Singles.items(ordered).forEach { collector.commit(it) }
         val withMore = results.filter { it.second?.hasNextPage == true }.map { it.first.id.toString() }
         val next = if (withMore.isEmpty()) null else {
             Page(url, (number + 1).toString(), withMore, null, null)
