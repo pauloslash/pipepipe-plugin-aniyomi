@@ -1,8 +1,8 @@
 {
   "pluginId": "io.github.pauloslash.aniyomi",
   "name": "Aniyomi",
-  "versionCode": 9,
-  "versionName": "0.1.8",
+  "versionCode": 10,
+  "versionName": "0.1.9",
   "apiVersion": "1.0",
   "author": "pauloslash",
   "entryClass": "io.github.pauloslash.aniyomi.AniyomiPlugin",
@@ -46,7 +46,7 @@
       "key": "max_quality",
       "type": "string",
       "title": "Qualidade máxima: max, 1080, 720, 480, 360 ou min",
-      "summary": "As qualidades acima desta não aparecem no player (se só houver acima, fica a menor). max = sem limite",
+      "summary": "As qualidades acima desta não aparecem no player (se só houver acima, fica a menor). Streams HLS são separados por resolução; nomes como High/Low (Alta/Baixa): com 480 ou menos fica a Low. max = sem limite",
       "default": "max"
     },
     {

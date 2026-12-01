@@ -59,9 +59,37 @@ object QualityCap {
     fun apply(videos: List<Video>, limit: Int?): List<Video> {
         if (limit == null || videos.size < 2) return videos
         val known = videos.filter { heightOf(it) != null }
-        if (known.isEmpty()) return videos
-        val lowest = known.minOf { heightOf(it)!! }
-        val cap = if (limit == 0) lowest else maxOf(limit, lowest)
-        return videos.filter { v -> heightOf(v)?.let { it <= cap } ?: true }
+        val kept = if (known.isEmpty()) {
+            videos
+        } else {
+            val lowest = known.minOf { heightOf(it)!! }
+            val cap = if (limit == 0) lowest else maxOf(limit, lowest)
+            videos.filter { v -> heightOf(v)?.let { it <= cap } ?: true }
+        }
+        return byWords(kept, limit)
+    }
+
+    /**
+     * Qualities named only by words ("High", "Low", "Alta", "Baixa"...): with a limit of 480 or
+     * less, the higher ones are left out when a lower one exists.
+     */
+    private fun byWords(videos: List<Video>, limit: Int): List<Video> {
+        if (limit >= 720) return videos
+        val ranked = videos.filter { heightOf(it) == null }.associateWith { rankOf(it.videoTitle) }
+            .filterValues { it != null }
+        if (ranked.isEmpty()) return videos
+        val lowest = ranked.values.minOf { it!! }
+        return videos.filter { v -> ranked[v]?.let { it == lowest } ?: true }
+    }
+
+    private fun rankOf(title: String): Int? {
+        val u = title.lowercase()
+        fun has(vararg w: String) = w.any { Regex("""\b$it\b""").containsMatchIn(u) }
+        return when {
+            has("low", "baixa", "baixo", "lq", "mobile", "lite") -> 0
+            has("medium", "média", "media", "médio", "medio", "mq", "normal") -> 1
+            has("high", "alta", "alto", "hq", "best", "max") -> 2
+            else -> null
+        }
     }
 }

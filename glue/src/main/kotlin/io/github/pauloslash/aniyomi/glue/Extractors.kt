@@ -217,8 +217,14 @@ class EpisodeStreamExtractor(service: StreamingService, linkHandler: LinkHandler
             url = parsed.require("u")
             name = parsed.param("n") ?: ""
         }
-        videos = QualityCap.apply(Anime.videos(s, episode), AniyomiRuntime.qualityLimit(s))
-        hlsByUrl = Anime.probeHls(videos.take(PROBE_LIMIT).map { it.videoUrl to headersOf(it) })
+        val found = Anime.videos(s, episode)
+        val limit = AniyomiRuntime.qualityLimit(s)
+        hlsByUrl = Anime.probeHls(found.take(PROBE_LIMIT).map { it.videoUrl to headersOf(it) })
+        // with a quality limit, an HLS playlist is split into its resolutions
+        val expanded = if (limit == null) found else Anime.expandHls(found, { hlsByUrl[it.videoUrl] == true }, ::headersOf)
+        // the resolutions of a split playlist are HLS too
+        hlsByUrl = hlsByUrl + expanded.filter { it !in found }.associate { it.videoUrl to true }
+        videos = QualityCap.apply(expanded, limit)
         if (videos.isEmpty()) {
             throw ContentNotAvailableException("A fonte ${s.name} não encontrou vídeos para este episódio")
         }

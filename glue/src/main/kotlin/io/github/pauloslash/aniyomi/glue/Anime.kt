@@ -1,5 +1,6 @@
 package io.github.pauloslash.aniyomi.glue
 
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import eu.kanade.tachiyomi.animesource.model.AnimesPage
 import eu.kanade.tachiyomi.animesource.model.FetchType
 import eu.kanade.tachiyomi.animesource.model.SAnime
@@ -137,6 +138,71 @@ object Anime {
                 }
             }.awaitAll().mapNotNull { (url, hls) -> hls?.let { url to it } }.toMap()
         }
+    }
+
+    /**
+     * HLS videos whose playlist lists several resolutions, replaced by one video per resolution
+     * (so that a quality limit can leave the big ones out). Playlists with a separate audio track
+     * are kept whole: a resolution alone would play without sound.
+     */
+    fun expandHls(
+        videos: List<Video>,
+        isHls: (Video) -> Boolean,
+        headers: (Video) -> Map<String, String>,
+    ): List<Video> {
+        val client = AniyomiRuntime.network.client.newBuilder()
+            .callTimeout(10, java.util.concurrent.TimeUnit.SECONDS)
+            .build()
+        return runBlocking(kotlinx.coroutines.Dispatchers.IO) {
+            videos.map { v ->
+                async {
+                    if (!isHls(v)) return@async listOf(v)
+                    runCatching {
+                        val request = okhttp3.Request.Builder().url(v.videoUrl).apply {
+                            headers(v).forEach { (k, value) -> header(k, value) }
+                        }.build()
+                        val text = client.newCall(request).execute().use { r ->
+                            if (!r.isSuccessful) return@runCatching null
+                            r.body.source().let { src -> src.request(512 * 1024); src.buffer.snapshot().utf8() }
+                        }
+                        variants(v, text)
+                    }.getOrNull()?.takeIf { it.size > 1 } ?: listOf(v)
+                }
+            }.awaitAll().flatten()
+        }
+    }
+
+    private val RESOLUTION = Regex("""RESOLUTION=(\d+)x(\d+)""")
+    private val BANDWIDTH = Regex("""BANDWIDTH=(\d+)""")
+
+    private fun variants(v: Video, text: String): List<Video>? {
+        if ("#EXT-X-STREAM-INF" !in text) return null
+        if (Regex("""#EXT-X-MEDIA:[^\n]*TYPE=AUDIO[^\n]*URI=""").containsMatchIn(text)) return null
+        val base = v.videoUrl.toHttpUrlOrNull() ?: return null
+        val lines = text.lines().map { it.trim() }
+        val found = ArrayList<Triple<Int, Long, String>>()
+        for ((i, line) in lines.withIndex()) {
+            if (!line.startsWith("#EXT-X-STREAM-INF")) continue
+            val height = RESOLUTION.find(line)?.groupValues?.get(2)?.toIntOrNull() ?: continue
+            val bw = BANDWIDTH.find(line)?.groupValues?.get(1)?.toLongOrNull() ?: 0L
+            val uri = lines.drop(i + 1).firstOrNull { it.isNotEmpty() && !it.startsWith("#") } ?: continue
+            val abs = base.resolve(uri)?.toString() ?: continue
+            found += Triple(height, bw, abs)
+        }
+        // one per resolution: the one with the highest bandwidth
+        val label = v.videoTitle.ifBlank { "HLS" }
+        return found.groupBy { it.first }.map { (_, same) -> same.maxByOrNull { it.second }!! }
+            .sortedByDescending { it.first }
+            .map { (h, _, url) ->
+                Video(
+                    videoUrl = url,
+                    videoTitle = "$label ${h}p",
+                    resolution = h,
+                    headers = v.headers,
+                    subtitleTracks = v.subtitleTracks,
+                    audioTracks = v.audioTracks,
+                )
+            }
     }
 
     private fun hasUrl(video: Video) = video.videoUrl.isNotBlank() && video.videoUrl != "null"
