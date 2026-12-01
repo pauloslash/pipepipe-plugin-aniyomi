@@ -317,8 +317,11 @@ class AniyomiSearchExtractor(service: StreamingService, linkHandler: SearchQuery
     override fun getSearchSuggestion(): String = ""
     override fun isCorrectedSearch(): Boolean = false
 
-    override fun getInitialPageInternal(): InfoItemsPage<InfoItem> =
-        search(1, AniyomiRuntime.sources().map { it.id })
+    override fun getInitialPageInternal(): InfoItemsPage<InfoItem> {
+        // the source filter of the search screen (none: every source)
+        val only = Urls.parse(url)?.param("s")?.toLongOrNull()
+        return search(1, AniyomiRuntime.sources().map { it.id }.filter { only == null || it == only })
+    }
 
     override fun getPageInternal(page: Page?): InfoItemsPage<InfoItem> {
         val ids = page?.ids?.mapNotNull { it.toLongOrNull() } ?: emptyList()

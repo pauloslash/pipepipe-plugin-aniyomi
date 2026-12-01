@@ -44,7 +44,8 @@ object Urls {
 
     fun kiosk(kioskId: String) = "$BASE/kiosk/${enc(kioskId)}"
 
-    fun search(query: String) = "$BASE/search?q=${enc(query)}"
+    fun search(query: String, sourceId: Long? = null) =
+        "$BASE/search?q=${enc(query)}" + (sourceId?.let { "&s=$it" } ?: "")
 
     /** The parsed form of one of the urls above. */
     class Parsed(val kind: String, val sourceId: Long?, val tab: String?, val params: Map<String, String>) {
