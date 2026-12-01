@@ -1,8 +1,8 @@
 {
   "pluginId": "io.github.pauloslash.aniyomi",
   "name": "Aniyomi",
-  "versionCode": 7,
-  "versionName": "0.1.6",
+  "versionCode": 8,
+  "versionName": "0.1.7",
   "apiVersion": "1.0",
   "author": "pauloslash",
   "entryClass": "io.github.pauloslash.aniyomi.AniyomiPlugin",
@@ -12,8 +12,8 @@
     {
       "key": "repositories",
       "type": "string",
-      "title": "Repositórios de extensões",
-      "summary": "URLs de index.min.json (ex.: o mesmo repositório do Aniyomi/Tadami). Atualiza as extensões instaladas que estiverem antigas e baixa as que não estão instaladas, sem instalar nada"
+      "title": "Repositórios de extensões (um ou mais, separados por vírgula)",
+      "summary": "Uma ou mais URLs de index.min.json (as mesmas do Aniyomi/Tadami), separadas por vírgula ou uma por linha. Atualiza as extensões instaladas que estiverem antigas e baixa as que não estão instaladas, sem instalar nada"
     },
     {
       "key": "extensions",
@@ -21,6 +21,13 @@
       "title": "Extensões a usar",
       "summary": "Nomes ou pacotes separados por vírgula. * = as instaladas no aparelho (ou todas do repositório, se não houver nenhuma instalada)",
       "default": "*"
+    },
+    {
+      "key": "choose_extensions",
+      "type": "boolean",
+      "title": "Escolher extensões da lista",
+      "summary": "Ligue para abrir a lista de extensões (das instaladas e dos repositórios, nos idiomas escolhidos) e marcar quais usar. Preenche \"Extensões a usar\"",
+      "default": "false"
     },
     {
       "key": "languages",

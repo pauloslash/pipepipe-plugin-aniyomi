@@ -50,11 +50,20 @@ object AniyomiRuntime {
 
     fun init(preferences: PluginPreferences) {
         prefs = preferences
+        ExtensionPicker.watchActivities(app)
         preferences.addChangeListener { key ->
             if (key in RELOAD_KEYS) {
                 synchronized(lock) { loaded = null }
             }
+            if (key == ExtensionPicker.KEY) ExtensionPicker.onToggle(preferences)
         }
+    }
+
+    /** The extensions to offer in the "choose extensions" list (blocking: reads the repositories). */
+    fun extensionChoices(): List<ExtensionLoader.Choice> {
+        check(runtimeReady)
+        return ExtensionLoader(app, AniyomiRuntime::class.java.classLoader!!, network, json)
+            .choices(Selection.from(prefs))
     }
 
     /** The loaded sources; loads the extensions on first call (blocking). */

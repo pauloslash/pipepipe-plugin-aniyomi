@@ -184,6 +184,46 @@ class ExtensionLoader(
             .sortedWith(compareBy({ it.name.lowercase() }, { it.lang }))
     }
 
+    /** An extension shown in the "choose extensions" list. */
+    data class Choice(val name: String, val pkg: String, val lang: String, val nsfw: Boolean, val installed: Boolean)
+
+    /**
+     * Every extension that could be used: the installed ones and those of the repositories,
+     * within the chosen languages (and without +18 ones unless they are shown).
+     */
+    fun choices(selection: Selection): List<Choice> {
+        val fromRepos = LinkedHashMap<String, RepoExtension>()
+        for (url in selection.repositories) {
+            val entries = runCatching { repoIndex(url) }
+                .onFailure { Log.w(TAG, "Could not read repository $url", it) }
+                .getOrNull() ?: continue
+            for (e in entries) fromRepos.putIfAbsent(e.pkg, e)
+        }
+        val map = LinkedHashMap<String, Choice>()
+        if (selection.useInstalled) {
+            for (info in installedExtensions()) {
+                val app = info.applicationInfo ?: continue
+                val name = app.loadLabel(context.packageManager).toString().removePrefix("Aniyomi: ").trim()
+                val nsfw = app.metaData?.getInt(META_NSFW, 0) == 1
+                // the package only says "pt"; the repository says "pt-BR"
+                val lang = fromRepos[info.packageName]?.lang ?: langOfPkg(info.packageName)
+                map[info.packageName] = Choice(name, info.packageName, lang, nsfw, true)
+            }
+        }
+        for (e in fromRepos.values) {
+            if (e.pkg in map) continue
+            map[e.pkg] = Choice(e.name.removePrefix("Aniyomi: ").trim(), e.pkg, e.lang, e.nsfw == 1, false)
+        }
+        return map.values
+            .filter { !it.nsfw || selection.showNsfw }
+            // installed ones are always offered (they are used whatever their language)
+            .filter { c ->
+                c.installed || selection.languages.isEmpty() ||
+                    selection.languages.any { it.equals(c.lang, ignoreCase = true) }
+            }
+            .sortedWith(compareBy({ it.name.lowercase() }, { it.lang }))
+    }
+
     private fun langOfPkg(pkg: String): String =
         pkg.removePrefix("eu.kanade.tachiyomi.animeextension.").substringBefore('.')
 
