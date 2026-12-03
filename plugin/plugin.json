@@ -1,8 +1,8 @@
 {
   "pluginId": "io.github.pauloslash.aniyomi",
   "name": "Aniyomi",
-  "versionCode": 12,
-  "versionName": "0.2.1",
+  "versionCode": 13,
+  "versionName": "0.2.2",
   "apiVersion": "1.0",
   "author": "pauloslash",
   "entryClass": "io.github.pauloslash.aniyomi.AniyomiPlugin",
@@ -43,6 +43,13 @@
       "summary": "Quais fontes aparecem no menu lateral e em que ordem: nomes ou números (o número de cada uma aparece em \"Fontes\"), separados por vírgula. Ex.: 3, 1, Anime Fire. Vazio = todas. Reinicie o app após mudar"
     },
     {
+      "key": "choose_menu_sources",
+      "type": "boolean",
+      "title": "Escolher fontes do menu da lista",
+      "summary": "Ligue para abrir a lista das fontes carregadas, marcar quais aparecem no menu e ordenar com as setas ▲▼. Preenche \"Fontes no menu\"",
+      "default": "false"
+    },
+    {
       "key": "max_quality",
       "type": "string",
       "title": "Qualidade máxima: max, 1080, 720, 480, 360 ou min",
@@ -61,6 +68,13 @@
       "title": "Itens de um episódio como vídeo",
       "summary": "Mostra direto como vídeo o que só tem um episódio (filmes, vídeos soltos); os com vários episódios continuam como playlist. As listas demoram um pouco mais na primeira vez",
       "default": "true"
+    },
+    {
+      "key": "edit_multiline",
+      "type": "boolean",
+      "title": "Editar textos em várias linhas",
+      "summary": "Ligue para escolher um dos campos de texto (repositórios, extensões, idiomas, fontes no menu, qualidade por fonte) e editá-lo numa caixa maior, um item por linha",
+      "default": "false"
     },
     {
       "key": "show_nsfw",

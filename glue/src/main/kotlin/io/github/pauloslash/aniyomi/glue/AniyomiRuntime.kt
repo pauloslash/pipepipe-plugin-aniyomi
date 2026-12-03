@@ -56,6 +56,8 @@ object AniyomiRuntime {
                 synchronized(lock) { loaded = null }
             }
             if (key == ExtensionPicker.KEY) ExtensionPicker.onToggle(preferences)
+            if (key == ExtensionPicker.KEY_MENU) ExtensionPicker.onToggleMenu(preferences)
+            if (key == ExtensionPicker.KEY_EDIT) ExtensionPicker.onToggleEdit(preferences)
         }
     }
 
