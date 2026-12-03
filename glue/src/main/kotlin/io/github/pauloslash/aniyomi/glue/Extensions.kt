@@ -156,7 +156,7 @@ class ExtensionLoader(
         }
 
         for ((repoUrl, entries) in repoEntries) {
-            val base = repoUrl.substringBeforeLast('/')
+            val base = indexUrl(repoUrl).substringBeforeLast('/')
             for (ext in entries) {
                 if (ext.pkg in loadedPkgs) continue
                 if (onlyUpdates && ext.pkg !in installedPkgs) continue
@@ -235,8 +235,13 @@ class ExtensionLoader(
             .filter { pkg -> pkg.reqFeatures.orEmpty().any { it.name == FEATURE } }
     }
 
-    /** Reads a repository index, falling back to the last copy when offline. */
-    private fun repoIndex(url: String): List<RepoExtension> {
+    /**
+     * Reads a repository index, falling back to the last copy when offline. The repository may
+     * be given by its index.min.json, its repo.json, its index.pb or its folder: the list is
+     * always read from the index.min.json. Manga (Tachiyomi/Mihon) extensions are left out.
+     */
+    private fun repoIndex(repoUrl: String): List<RepoExtension> {
+        val url = indexUrl(repoUrl)
         val cache = File(repoDir, Integer.toHexString(url.hashCode()) + ".json")
         val text = runCatching {
             network.client.newCall(GET(url)).execute().use { response ->
@@ -245,6 +250,7 @@ class ExtensionLoader(
             }.also { cache.writeText(it) }
         }.getOrElse { e -> if (cache.isFile) cache.readText() else throw e }
         return json.decodeFromString<List<RepoExtension>>(text)
+            .filter { it.pkg.startsWith(ANIME_PKG) }
     }
 
     /** The APK of an extension version, downloaded once; older versions are removed. */
@@ -315,6 +321,19 @@ class ExtensionLoader(
     }
 
     companion object {
+        /** The index.min.json of a repository given by any of its addresses. */
+        fun indexUrl(repoUrl: String): String {
+            val url = repoUrl.trim().substringBefore('?').trimEnd('/')
+            val last = url.substringAfterLast('/')
+            return when {
+                last.equals("index.min.json", true) -> url
+                last.endsWith(".json", true) || last.endsWith(".pb", true) ->
+                    url.substringBeforeLast('/') + "/index.min.json"
+                else -> "$url/index.min.json"
+            }
+        }
+
+        private const val ANIME_PKG = "eu.kanade.tachiyomi.animeextension."
         private const val TAG = "AniyomiPlugin"
         const val FEATURE = "tachiyomi.animeextension"
         private const val META_CLASS = "tachiyomi.animeextension.class"

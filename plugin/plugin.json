@@ -1,8 +1,8 @@
 {
   "pluginId": "io.github.pauloslash.aniyomi",
   "name": "Aniyomi",
-  "versionCode": 11,
-  "versionName": "0.2.0",
+  "versionCode": 12,
+  "versionName": "0.2.1",
   "apiVersion": "1.0",
   "author": "pauloslash",
   "entryClass": "io.github.pauloslash.aniyomi.AniyomiPlugin",
@@ -13,7 +13,7 @@
       "key": "repositories",
       "type": "string",
       "title": "Repositórios de extensões (um ou mais, separados por vírgula)",
-      "summary": "Uma ou mais URLs de index.min.json (as mesmas do Aniyomi/Tadami), separadas por vírgula ou uma por linha. Atualiza as extensões instaladas que estiverem antigas e baixa as que não estão instaladas, sem instalar nada"
+      "summary": "Uma ou mais URLs de repositórios de anime do Aniyomi (index.min.json, repo.json ou index.pb, as mesmas do Aniyomi/Tadami), separadas por vírgula, espaço ou uma por linha. Repositórios de mangá (Tachiyomi/Mihon) não servem. Atualiza as extensões instaladas que estiverem antigas e baixa as que não estão instaladas, sem instalar nada"
     },
     {
       "key": "extensions",

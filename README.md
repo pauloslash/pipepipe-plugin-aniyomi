@@ -15,7 +15,7 @@ Watch what [Aniyomi](https://github.com/aniyomiorg/aniyomi) anime extensions off
 
 | Setting | Meaning |
 |---|---|
-| Repositórios de extensões | URLs of Aniyomi extension repositories (`.../index.min.json`), separated by commas or spaces. The APKs are downloaded into PipePipe and loaded without installing them. |
+| Repositórios de extensões | URLs of Aniyomi (anime) extension repositories (`.../index.min.json`, `.../repo.json` or `.../index.pb`), separated by commas or spaces. Manga (Tachiyomi/Mihon) repositories are ignored. The APKs are downloaded into PipePipe and loaded without installing them. |
 | Extensões a usar | Names or package names, separated by commas (`Anime Fire, animegg`). `*` = all extensions of the chosen languages. |
 | Idiomas | Language codes (`pt-BR, en, all`); empty = all. |
 | Mostrar fontes +18 | Load NSFW extensions too. |
