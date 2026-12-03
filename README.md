@@ -16,21 +16,29 @@ Watch what [Aniyomi](https://github.com/aniyomiorg/aniyomi) anime extensions off
 | Setting | Meaning |
 |---|---|
 | Repositórios de extensões | URLs of Aniyomi (anime) extension repositories (`.../index.min.json`, `.../repo.json` or `.../index.pb`), separated by commas or spaces. Manga (Tachiyomi/Mihon) repositories are ignored. The APKs are downloaded into PipePipe and loaded without installing them. |
-| Extensões a usar | Names or package names, separated by commas (`Anime Fire, animegg`). `*` = all extensions of the chosen languages. |
+| Extensões a usar | Names or package names, separated by commas (`Anime Fire, animegg`). `*` = all extensions of the chosen languages; empty = none. |
 | Escolher extensões da lista | Opens a checklist of the extensions (installed and from the repositories) and fills "Extensões a usar". |
-| Fontes no menu | Which sources appear in the side menu and in what order: names or numbers (as in "Fontes"), separated by commas; empty = all. |
+| Idiomas | Language codes (`pt-BR, en, all`); `*` = all. |
+| Escolher idiomas da lista | Opens a checklist of the languages of the extensions on offer (with how many each has) and fills "Idiomas". |
+| Fontes no menu | Which sources appear in the side menu and in what order: names or numbers (as in "Fontes"), separated by commas; `*` = all (the remaining ones, where it is: `3, *`); empty = none. |
 | Escolher fontes do menu da lista | Opens a checklist of the loaded sources and fills "Fontes no menu"; the ▲▼ arrows set the menu order. |
-| Idiomas | Language codes (`pt-BR, en, all`); empty = all. |
+| Configurações das extensões (fontes) | Pick a source and open its own settings, the ones Aniyomi shows under the extension's ⚙ (quality, server, account, channels...). |
 | Editar textos em várias linhas | Opens one of the list settings in a multi-line editor, one item per line (PipePipe itself only shows one line). |
 | Mostrar fontes +18 | Load NSFW extensions too. |
 | Usar extensões instaladas | Also load extension apps installed on the device (only the ones Android lets PipePipe see: on Android 11+ apps are hidden from each other). |
 
-Changes take effect the next time a list is opened.
+Every list has *Marcar todas* / *Nenhuma* buttons and a `*` button (all, also the ones that come
+later). The side menu follows the sources by itself: when the settings change, an extension app is
+installed, updated or removed, or a source's settings make new sources (e.g. a Telegram chat added as
+a source), the sources are loaded again in the background and PipePipe's main screen is rebuilt.
+
+Upgrading from 0.2.x: an empty "Extensões a usar" or "Fontes no menu" (which meant all) becomes `*`.
 
 ## Limitations
 
-- Source preferences (quality, server, language of each source) keep their default values: the
-  plugin cannot show Aniyomi's preference screens.
+- Source settings are drawn by the plugin from the extension's androidx.preference objects (its own
+  copy of that API, `aniyomi-api/src/main/java/androidx/preference`): text, list, multi-choice,
+  on/off and number settings, categories and click actions. Custom preference widgets are not drawn.
 - No Cloudflare bypass through a WebView: sources behind an interactive Cloudflare challenge fail.
 - Torrent sources and sources that need Aniyomi's own services (tracking, JavaScript engine) do not
   work.

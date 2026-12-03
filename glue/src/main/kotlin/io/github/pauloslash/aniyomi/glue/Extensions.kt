@@ -59,12 +59,19 @@ class Selection(
     val showNsfw: Boolean,
     val useInstalled: Boolean,
 ) {
+    /** "*" (or nothing) in the languages: every language. */
+    val allLanguages: Boolean get() = languages.isEmpty() || languages.any { it == "*" }
+
+    /** "*" in the extensions: every one (empty: none). */
+    val allExtensions: Boolean get() = extensions.any { it == "*" }
+
+    fun wantsLanguage(lang: String): Boolean =
+        allLanguages || languages.any { it.equals(lang, ignoreCase = true) }
+
     fun wantsExtension(name: String, pkg: String, lang: String, nsfw: Boolean): Boolean {
         if (nsfw && !showNsfw) return false
-        if (languages.isNotEmpty() && languages.none { it.equals(lang, ignoreCase = true) }) {
-            return false
-        }
-        if (extensions.isEmpty() || extensions.any { it == "*" }) return true
+        if (!wantsLanguage(lang)) return false
+        if (allExtensions) return true
         val shortName = name.removePrefix("Aniyomi: ").trim()
         return extensions.any { wanted ->
             wanted.equals(pkg, ignoreCase = true) ||
@@ -75,7 +82,7 @@ class Selection(
     }
 
     fun wantsSourceLang(lang: String): Boolean =
-        languages.isEmpty() || lang.equals("all", true) ||
+        allLanguages || lang.equals("all", true) ||
             languages.any { it.equals(lang, ignoreCase = true) || it.equals("all", true) }
 
     companion object {
@@ -130,8 +137,7 @@ class ExtensionLoader(
         val installedPkgs = installed.mapTo(HashSet()) { it.packageName }
         // "*" with extensions installed on the device: the repositories only bring newer versions
         // of those (not every extension of the repository)
-        val onlyUpdates = installed.isNotEmpty() &&
-            (selection.extensions.isEmpty() || selection.extensions.any { it == "*" })
+        val onlyUpdates = installed.isNotEmpty() && selection.allExtensions
 
         if (selection.useInstalled) {
             for (info in installed) {
@@ -217,23 +223,25 @@ class ExtensionLoader(
         return map.values
             .filter { !it.nsfw || selection.showNsfw }
             // installed ones are always offered (they are used whatever their language)
-            .filter { c ->
-                c.installed || selection.languages.isEmpty() ||
-                    selection.languages.any { it.equals(c.lang, ignoreCase = true) }
-            }
+            .filter { c -> c.installed || selection.wantsLanguage(c.lang) }
             .sortedWith(compareBy({ it.name.lowercase() }, { it.lang }))
+    }
+
+    /**
+     * The languages of every extension that could be used (installed and of the repositories,
+     * whatever the chosen languages), with how many extensions each one has.
+     */
+    fun languages(selection: Selection): Map<String, Int> {
+        val any = Selection(
+            selection.repositories, listOf("*"), listOf("*"), selection.showNsfw, selection.useInstalled,
+        )
+        return choices(any).groupingBy { it.lang }.eachCount()
     }
 
     private fun langOfPkg(pkg: String): String =
         pkg.removePrefix("eu.kanade.tachiyomi.animeextension.").substringBefore('.')
 
-    @Suppress("DEPRECATION")
-    private fun installedExtensions(): List<PackageInfo> {
-        val flags = PackageManager.GET_CONFIGURATIONS or PackageManager.GET_META_DATA
-        return runCatching { context.packageManager.getInstalledPackages(flags) }
-            .getOrDefault(emptyList())
-            .filter { pkg -> pkg.reqFeatures.orEmpty().any { it.name == FEATURE } }
-    }
+    private fun installedExtensions(): List<PackageInfo> = installedExtensions(context)
 
     /**
      * Reads a repository index, falling back to the last copy when offline. The repository may
@@ -306,7 +314,7 @@ class ExtensionLoader(
         val classes = meta.getString(META_CLASS) ?: error("Not an Aniyomi extension")
         val libVersion = info.versionName?.substringBeforeLast('.')?.toDoubleOrNull() ?: 0.0
         if (libVersion < LIB_MIN) error("Extension lib $libVersion is too old")
-        val loader = DexClassLoader(apk.path, null, nativeLibDir, implLoader)
+        val loader = classLoaderFor(apk, nativeLibDir)
         val shortName = name.removePrefix("Aniyomi: ").trim()
         return classes.split(';').map { it.trim() }.filter { it.isNotEmpty() }.flatMap { cls ->
             val fullName = if (cls.startsWith(".")) info.packageName + cls else cls
@@ -320,7 +328,29 @@ class ExtensionLoader(
         }
     }
 
+    /**
+     * One class loader per APK file (and version): loading the sources again reuses it, so the
+     * extension keeps its static state (a native library can only be opened by one loader).
+     */
+    private fun classLoaderFor(apk: File, nativeLibDir: String?): ClassLoader {
+        val key = "${apk.path}:${apk.lastModified()}:${apk.length()}:$nativeLibDir"
+        synchronized(loaders) {
+            return loaders.getOrPut(key) { DexClassLoader(apk.path, null, nativeLibDir, implLoader) }
+        }
+    }
+
     companion object {
+        private val loaders = HashMap<String, ClassLoader>()
+
+        /** Extension apps installed on the device (only the ones Android lets the app see). */
+        @Suppress("DEPRECATION")
+        fun installedExtensions(context: Context): List<PackageInfo> {
+            val flags = PackageManager.GET_CONFIGURATIONS or PackageManager.GET_META_DATA
+            return runCatching { context.packageManager.getInstalledPackages(flags) }
+                .getOrDefault(emptyList())
+                .filter { pkg -> pkg.reqFeatures.orEmpty().any { it.name == FEATURE } }
+        }
+
         /** The index.min.json of a repository given by any of its addresses. */
         fun indexUrl(repoUrl: String): String {
             val url = repoUrl.trim().substringBefore('?').trimEnd('/')

@@ -69,13 +69,7 @@ class AniyomiService(id: Int) : StreamingService(id, NAME, listOf(MediaCapabilit
             val used = HashSet<String>()
             // adult sources marked and at the end of the menu (same order and numbers as "Fontes")
             val all = cached.sortedBy { it.nsfw }
-            val wanted = AniyomiRuntime.menuSources()
-            val shown = if (wanted.isEmpty()) all else wanted.flatMap { w ->
-                w.toIntOrNull()?.let { n -> listOfNotNull(all.getOrNull(n - 1)) }
-                    ?: all.filter { s ->
-                        s.name.equals(w, ignoreCase = true) || "${s.name} (${s.lang})".equals(w, ignoreCase = true)
-                    }.ifEmpty { all.filter { it.name.startsWith(w, ignoreCase = true) } }
-            }.distinctBy { it.id }
+            val shown = AniyomiRuntime.resolveMenu(all)
             for (s in shown) {
                 val label = (if (s.nsfw) ADULT_MARK else "") +
                     if (s.name in duplicated) "${s.name} (${s.lang})" else s.name

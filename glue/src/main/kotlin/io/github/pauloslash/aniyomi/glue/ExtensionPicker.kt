@@ -9,6 +9,8 @@ import android.os.Looper
 import android.util.Log
 import android.view.Gravity
 import android.text.InputType
+import android.view.View
+import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -17,6 +19,7 @@ import android.widget.TextView
 import android.widget.Toast
 import org.schabi.newpipe.extractor.plugin.PluginPreferences
 import java.lang.ref.WeakReference
+import java.util.Locale
 import kotlin.concurrent.thread
 
 /**
@@ -33,6 +36,9 @@ object ExtensionPicker {
     @Volatile private var front: WeakReference<Activity>? = null
     @Volatile private var watching = false
     @Volatile private var busy = false
+
+    /** The activity in front (null when the app is in the background). */
+    fun frontActivity(): Activity? = front?.get()
 
     /** Remembers the activity in front, to show the list over it. */
     @Synchronized
@@ -83,7 +89,7 @@ object ExtensionPicker {
             return
         }
         val selection = Selection.from(prefs)
-        val all = selection.extensions.isEmpty() || selection.extensions.any { it == "*" }
+        val all = selection.allExtensions
         val anyInstalled = choices.any { it.installed }
         fun inUse(c: ExtensionLoader.Choice) = when {
             // "*": the installed ones, or every one when none is installed
@@ -102,29 +108,168 @@ object ExtensionPicker {
             }
         }.toTypedArray()
 
-        AlertDialog.Builder(activity)
-            .setTitle("Extensões a usar (${choices.size})")
-            .setMultiChoiceItems(labels, checked) { _, which, isChecked -> checked[which] = isChecked }
-            .setPositiveButton("Salvar") { _, _ ->
+        checklist(
+            activity, "Extensões a usar (${choices.size})", labels, checked,
+            onSave = {
                 val picked = choices.filterIndexed { i, _ -> checked[i] }.map { it.pkg }
-                if (picked.isEmpty()) {
-                    toast("Aniyomi: nenhuma marcada, nada mudou")
-                } else {
-                    prefs.putString(EXTENSIONS, picked.joinToString(", "))
-                    toast("Aniyomi: ${picked.size} extensões escolhidas. Reinicie o app para ver as fontes no menu")
-                }
-            }
-            .setNeutralButton("Usar \"*\"") { _, _ ->
+                prefs.putString(EXTENSIONS, picked.joinToString(", "))
+                toast(
+                    if (picked.isEmpty()) "Aniyomi: nenhuma extensão em uso"
+                    else "Aniyomi: ${picked.size} extensões escolhidas. Carregando as fontes…",
+                )
+            },
+            allLabel = "Usar \"*\"",
+            onAll = {
                 prefs.putString(EXTENSIONS, "*")
                 toast("Aniyomi: usando \"*\" (as instaladas, ou todas se não houver instaladas)")
-            }
-            .setNegativeButton("Cancelar", null)
-            .setOnDismissListener {
+            },
+            onDismiss = {
                 done(prefs)
                 // the settings screen keeps the old values on screen: show the new ones
                 if (!activity.isFinishing) activity.recreate()
-            }
+            },
+        )
+    }
+
+    /**
+     * A list with check boxes, plus "Marcar todas" and "Nenhuma" above it. [onSave] reads
+     * [checked]; [onAll] saves "*" (every one, also the ones that come later).
+     */
+    private fun checklist(
+        activity: Activity,
+        title: String,
+        labels: Array<String>,
+        checked: BooleanArray,
+        onSave: () -> Unit,
+        allLabel: String,
+        onAll: () -> Unit,
+        onDismiss: () -> Unit,
+        feminine: Boolean = true,
+    ) {
+        var dialog: AlertDialog? = null
+        fun setAll(on: Boolean) {
+            checked.fill(on)
+            dialog?.listView?.let { list -> for (i in labels.indices) list.setItemChecked(i, on) }
+        }
+        val header = header(activity, title, onAllChecked = { setAll(true) }, onNone = { setAll(false) }, feminine = feminine)
+        dialog = AlertDialog.Builder(activity)
+            .setCustomTitle(header)
+            .setMultiChoiceItems(labels, checked) { _, which, isChecked -> checked[which] = isChecked }
+            .setPositiveButton("Salvar") { _, _ -> onSave() }
+            .setNeutralButton(allLabel) { _, _ -> onAll() }
+            .setNegativeButton("Cancelar", null)
+            .setOnDismissListener { onDismiss() }
             .show()
+    }
+
+    /** A dialog title with the "Marcar todas" and "Nenhuma" buttons under it. */
+    private fun header(
+        activity: Activity,
+        title: String,
+        onAllChecked: () -> Unit,
+        onNone: () -> Unit,
+        feminine: Boolean = true,
+    ): View {
+        val density = activity.resources.displayMetrics.density
+        fun dp(v: Int) = (v * density).toInt()
+        return LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(24), dp(18), dp(24), 0)
+            addView(TextView(activity).apply {
+                text = title
+                textSize = 20f
+            })
+            addView(LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                addView(Button(activity).apply {
+                    text = if (feminine) "Marcar todas" else "Marcar todos"
+                    isAllCaps = false
+                    setOnClickListener { onAllChecked() }
+                })
+                addView(Button(activity).apply {
+                    text = if (feminine) "Nenhuma" else "Nenhum"
+                    isAllCaps = false
+                    setOnClickListener { onNone() }
+                })
+            })
+        }
+    }
+
+    // ---- "choose the languages" list ----
+
+    const val KEY_LANGUAGES = "choose_languages"
+    private const val LANGUAGES = "languages"
+
+    fun onToggleLanguages(prefs: PluginPreferences) {
+        if (!prefs.getBoolean(KEY_LANGUAGES) || busy) return
+        busy = true
+        toast("Aniyomi: lendo os repositórios…")
+        thread(name = "aniyomi-lang-picker") {
+            try {
+                val langs = AniyomiRuntime.extensionLanguages()
+                main.post { showLanguages(prefs, langs) }
+            } catch (e: Throwable) {
+                Log.w(TAG, "language picker", e)
+                toast("Aniyomi: não foi possível montar a lista (${e.message})")
+                done(prefs, KEY_LANGUAGES)
+            }
+        }
+    }
+
+    private fun languageName(code: String): String {
+        if (code.equals("all", true)) return "Vários idiomas"
+        val name = Locale.forLanguageTag(code).getDisplayName(Locale.getDefault())
+        return if (name.isBlank() || name.equals(code, true)) code
+        else name.replaceFirstChar { it.titlecase(Locale.getDefault()) }
+    }
+
+    private fun showLanguages(prefs: PluginPreferences, counts: Map<String, Int>) {
+        val activity = front?.get()
+        if (activity == null || activity.isFinishing) {
+            toast("Aniyomi: abra as configurações do plugin e tente de novo")
+            done(prefs, KEY_LANGUAGES)
+            return
+        }
+        val selection = Selection.from(prefs)
+        // the chosen ones are kept even when no repository has them now
+        val codes = (counts.keys + selection.languages.filter { it != "*" })
+            .distinctBy { it.lowercase() }
+        if (codes.isEmpty()) {
+            toast("Aniyomi: nenhuma extensão encontrada. Confira os repositórios")
+            done(prefs, KEY_LANGUAGES)
+            return
+        }
+        fun chosen(code: String) = selection.allLanguages ||
+            selection.languages.any { it.equals(code, ignoreCase = true) }
+        // the chosen ones first, then by name
+        val items = codes.sortedWith(compareBy({ if (chosen(it)) 0 else 1 }, { languageName(it).lowercase() }))
+        val checked = BooleanArray(items.size) { chosen(items[it]) }
+        val labels = items.map { code ->
+            val n = counts.entries.firstOrNull { it.key.equals(code, true) }?.value ?: 0
+            "${languageName(code)}  ($code)  · $n"
+        }.toTypedArray()
+        checklist(
+            activity, "Idiomas (${items.size})", labels, checked,
+            onSave = {
+                val picked = items.filterIndexed { i, _ -> checked[i] }
+                if (picked.isEmpty()) {
+                    toast("Aniyomi: marque pelo menos um idioma (ou use \"Todos\"); nada mudou")
+                } else {
+                    prefs.putString(LANGUAGES, picked.joinToString(", "))
+                    toast("Aniyomi: ${picked.size} idiomas escolhidos")
+                }
+            },
+            allLabel = "Todos (*)",
+            onAll = {
+                prefs.putString(LANGUAGES, "*")
+                toast("Aniyomi: todos os idiomas")
+            },
+            onDismiss = {
+                done(prefs, KEY_LANGUAGES)
+                if (!activity.isFinishing) activity.recreate()
+            },
+            feminine = false,
+        )
     }
 
     private fun done(prefs: PluginPreferences, key: String = KEY) {
@@ -171,22 +316,23 @@ object ExtensionPicker {
         fun key(s: AniyomiRuntime.CachedSource) = if (s.name in duplicated) "${s.name} (${s.lang})" else s.name
 
         // the ones in the menu now, in their order (same matching as the menu itself)
-        val wanted = AniyomiRuntime.menuSources()
-        val current = wanted.flatMap { w ->
-            w.toIntOrNull()?.let { n -> listOfNotNull(all.getOrNull(n - 1)) }
-                ?: all.filter { s ->
-                    s.name.equals(w, ignoreCase = true) || "${s.name} (${s.lang})".equals(w, ignoreCase = true)
-                }.ifEmpty { all.filter { it.name.startsWith(w, ignoreCase = true) } }
-        }.distinctBy { it.id }
+        val current = AniyomiRuntime.resolveMenu(all)
         // the ones in the menu first (in menu order), then the others
         val items = ArrayList(current + all.filter { s -> current.none { it.id == s.id } })
-        val checked = HashSet<Long>(if (wanted.isEmpty()) all.map { it.id } else current.map { it.id })
+        val checked = HashSet<Long>(current.map { it.id })
         val density = activity.resources.displayMetrics.density
         fun dp(v: Int) = (v * density).toInt()
         val rows = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(8), dp(8), dp(8))
         }
+        var render: () -> Unit = {}
+        val header = header(
+            activity, "Fontes no menu: marque e ordene com ▲▼",
+            // the unchecked ones are already below the checked ones: they join the menu in that order
+            onAllChecked = { all.forEach { checked += it.id }; render() },
+            onNone = { checked.clear(); render() },
+        )
 
         fun arrow(text: String, enabled: Boolean, onClick: () -> Unit) = TextView(activity).apply {
             this.text = text
@@ -198,7 +344,7 @@ object ExtensionPicker {
             setOnClickListener { onClick() }
         }
 
-        fun render() {
+        render = fun() {
             rows.removeAllViews()
             val lastChecked = items.indexOfLast { it.id in checked }
             items.forEachIndexed { i, s ->
@@ -242,20 +388,19 @@ object ExtensionPicker {
         render()
 
         AlertDialog.Builder(activity)
-            .setTitle("Fontes no menu: marque e ordene com ▲▼")
+            .setCustomTitle(header)
             .setView(ScrollView(activity).apply { addView(rows) })
             .setPositiveButton("Salvar") { _, _ ->
                 val picked = items.filter { it.id in checked }
-                if (picked.isEmpty()) {
-                    toast("Aniyomi: nenhuma marcada, nada mudou")
-                } else {
-                    prefs.putString(MENU_SOURCES, picked.joinToString(", ") { key(it) })
-                    toast("Aniyomi: ${picked.size} fontes no menu. Reinicie o app para ver a mudança")
-                }
+                prefs.putString(MENU_SOURCES, picked.joinToString(", ") { key(it) })
+                toast(
+                    if (picked.isEmpty()) "Aniyomi: nenhuma fonte no menu"
+                    else "Aniyomi: ${picked.size} fontes no menu",
+                )
             }
-            .setNeutralButton("Todas") { _, _ ->
-                prefs.putString(MENU_SOURCES, "")
-                toast("Aniyomi: todas as fontes no menu. Reinicie o app para ver a mudança")
+            .setNeutralButton("Todas (*)") { _, _ ->
+                prefs.putString(MENU_SOURCES, "*")
+                toast("Aniyomi: todas as fontes no menu")
             }
             .setNegativeButton("Cancelar", null)
             .setOnDismissListener {
@@ -343,7 +488,7 @@ object ExtensionPicker {
             .show()
     }
 
-    private fun toast(msg: String) {
+    fun toast(msg: String) {
         main.post { runCatching { Toast.makeText(AniyomiRuntime.app, msg, Toast.LENGTH_LONG).show() } }
     }
 }

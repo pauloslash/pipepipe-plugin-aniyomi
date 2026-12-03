@@ -1,8 +1,8 @@
 {
   "pluginId": "io.github.pauloslash.aniyomi",
   "name": "Aniyomi",
-  "versionCode": 13,
-  "versionName": "0.2.2",
+  "versionCode": 14,
+  "versionName": "0.3.0",
   "apiVersion": "1.0",
   "author": "pauloslash",
   "entryClass": "io.github.pauloslash.aniyomi.AniyomiPlugin",
@@ -19,34 +19,49 @@
       "key": "extensions",
       "type": "string",
       "title": "Extensões a usar",
-      "summary": "Nomes ou pacotes separados por vírgula. * = as instaladas no aparelho (ou todas do repositório, se não houver nenhuma instalada)",
+      "summary": "Nomes ou pacotes separados por vírgula. * = as instaladas no aparelho (ou todas do repositório, se não houver nenhuma instalada); vazio = nenhuma",
       "default": "*"
     },
     {
       "key": "choose_extensions",
       "type": "boolean",
       "title": "Escolher extensões da lista",
-      "summary": "Ligue para abrir a lista de extensões (das instaladas e dos repositórios, nos idiomas escolhidos) e marcar quais usar. Preenche \"Extensões a usar\"",
+      "summary": "Ligue para abrir a lista de extensões (das instaladas e dos repositórios, nos idiomas escolhidos) e marcar quais usar, com os botões Marcar todas / Nenhuma / Usar \"*\". Preenche \"Extensões a usar\"",
       "default": "false"
     },
     {
       "key": "languages",
       "type": "string",
       "title": "Idiomas",
-      "summary": "Códigos separados por vírgula (ex.: pt-BR, all, en); vazio = todos",
+      "summary": "Códigos separados por vírgula (ex.: pt-BR, all, en); * = todos",
       "default": "pt-BR, all"
+    },
+    {
+      "key": "choose_languages",
+      "type": "boolean",
+      "title": "Escolher idiomas da lista",
+      "summary": "Ligue para abrir a lista dos idiomas das extensões (instaladas e dos repositórios), com quantas extensões cada um tem, e marcar quais usar. Preenche \"Idiomas\"",
+      "default": "false"
     },
     {
       "key": "menu_sources",
       "type": "string",
       "title": "Fontes no menu",
-      "summary": "Quais fontes aparecem no menu lateral e em que ordem: nomes ou números (o número de cada uma aparece em \"Fontes\"), separados por vírgula. Ex.: 3, 1, Anime Fire. Vazio = todas. Reinicie o app após mudar"
+      "summary": "Quais fontes aparecem no menu lateral e em que ordem: nomes ou números (o número de cada uma aparece em \"Fontes\"), separados por vírgula. * = todas; vazio = nenhuma. Ex.: 3, 1, Anime Fire ou 3, * (a 3 primeiro, depois as outras). O menu se atualiza sozinho",
+      "default": "*"
     },
     {
       "key": "choose_menu_sources",
       "type": "boolean",
       "title": "Escolher fontes do menu da lista",
-      "summary": "Ligue para abrir a lista das fontes carregadas, marcar quais aparecem no menu e ordenar com as setas ▲▼. Preenche \"Fontes no menu\"",
+      "summary": "Ligue para abrir a lista das fontes carregadas, marcar quais aparecem no menu (Marcar todas / Nenhuma / Todas \"*\") e ordenar com as setas ▲▼. Preenche \"Fontes no menu\"",
+      "default": "false"
+    },
+    {
+      "key": "source_settings",
+      "type": "boolean",
+      "title": "Configurações das extensões (fontes)",
+      "summary": "Ligue para escolher uma fonte e abrir as configurações dela, as mesmas do ⚙ da extensão no Aniyomi (qualidade, servidor, idioma, conta, canais...). Ao fechar, as fontes são recarregadas e o menu se atualiza",
       "default": "false"
     },
     {

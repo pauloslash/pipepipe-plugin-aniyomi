@@ -48,24 +48,92 @@ object AniyomiRuntime {
         Injekt.getInstance<NetworkHelper>(NetworkHelper::class.java)
     }
 
+    @Volatile
+    private var listening = false
+
     fun init(preferences: PluginPreferences) {
         prefs = preferences
+        if (listening) return
+        listening = true
+        migrate(preferences)
         ExtensionPicker.watchActivities(app)
         preferences.addChangeListener { key ->
             if (key in RELOAD_KEYS) {
                 synchronized(lock) { loaded = null }
+                // the menu is built from the sources of last time: load the new ones now
+                MenuRefresh.schedule()
             }
+            if (key == MENU_KEY) MenuRefresh.markMenuChanged()
             if (key == ExtensionPicker.KEY) ExtensionPicker.onToggle(preferences)
             if (key == ExtensionPicker.KEY_MENU) ExtensionPicker.onToggleMenu(preferences)
+            if (key == ExtensionPicker.KEY_LANGUAGES) ExtensionPicker.onToggleLanguages(preferences)
             if (key == ExtensionPicker.KEY_EDIT) ExtensionPicker.onToggleEdit(preferences)
+            if (key == SourceSettings.KEY) SourceSettings.onToggle(preferences)
         }
+        MenuRefresh.start(app)
     }
+
+    /**
+     * 0.3.0: in "Extensões a usar" and "Fontes no menu" an empty value now means none (it meant
+     * all, which is "*" now). An empty value saved before becomes "*".
+     */
+    private fun migrate(p: PluginPreferences) {
+        if (p.getBoolean(MIGRATED_KEY)) return
+        for (key in listOf("extensions", MENU_KEY)) {
+            if (p.getString(key).isNullOrBlank()) p.putString(key, "*")
+        }
+        p.putBoolean(MIGRATED_KEY, true)
+    }
+
+    /** Forgets the loaded sources: the next use loads them again. */
+    fun dropLoaded() {
+        synchronized(lock) { loaded = null }
+    }
+
+    /** Called after a source's own settings were closed: they may change its sources. */
+    fun reloadAfterSourceSettings() {
+        synchronized(lock) { loaded = null }
+        MenuRefresh.schedule(force = true)
+    }
+
+    /** The settings and installed extensions the loaded sources come from (see [MenuRefresh]). */
+    fun signature(): String {
+        if (!::prefs.isInitialized) return ""
+        val sel = Selection.from(prefs)
+        val installed = if (sel.useInstalled) {
+            ExtensionLoader.installedExtensions(app).map { info ->
+                @Suppress("DEPRECATION")
+                val code = if (android.os.Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()
+                "${info.packageName}:$code:${info.lastUpdateTime}"
+            }.sorted()
+        } else {
+            emptyList()
+        }
+        return listOf(
+            sel.repositories.joinToString(","), sel.extensions.joinToString(","),
+            sel.languages.joinToString(","), sel.showNsfw.toString(), sel.useInstalled.toString(),
+            installed.joinToString(","),
+        ).joinToString("|")
+    }
+
+    private val signatureFile: File get() = File(app.filesDir, "aniyomi-plugin/sources.sig")
+
+    fun savedSignature(): String? = runCatching { signatureFile.readText() }.getOrNull()
+
+    fun hasCache(): Boolean = cacheFile.isFile
 
     /** The extensions to offer in the "choose extensions" list (blocking: reads the repositories). */
     fun extensionChoices(): List<ExtensionLoader.Choice> {
         check(runtimeReady)
         return ExtensionLoader(app, AniyomiRuntime::class.java.classLoader!!, network, json)
             .choices(Selection.from(prefs))
+    }
+
+    /** The languages of the extensions on offer, with how many each (blocking: reads the repositories). */
+    fun extensionLanguages(): Map<String, Int> {
+        check(runtimeReady)
+        return ExtensionLoader(app, AniyomiRuntime::class.java.classLoader!!, network, json)
+            .languages(Selection.from(prefs))
     }
 
     /** The loaded sources; loads the extensions on first call (blocking). */
@@ -75,10 +143,12 @@ object AniyomiRuntime {
             loaded?.let { return it }
             check(runtimeReady)
             val selection = Selection.from(prefs)
+            val signature = runCatching { signature() }.getOrNull()
             val list = ExtensionLoader(app, AniyomiRuntime::class.java.classLoader!!, network, json)
                 .load(selection)
             Log.i(TAG, "Loaded ${list.size} sources")
             saveCache(list)
+            signature?.let { sig -> runCatching { signatureFile.writeText(sig) } }
             loaded = list
             return list
         }
@@ -100,10 +170,32 @@ object AniyomiRuntime {
     /** Items with a single episode shown as that video (setting "single_as_video"). */
     fun singlesAsVideos(): Boolean = !::prefs.isInitialized || prefs.getBoolean("single_as_video")
 
-    /** The "Fontes no menu" setting: names or numbers (as in "Fontes"), in the wanted order. */
-    fun menuSources(): List<String> = if (!::prefs.isInitialized) emptyList() else
-        (prefs.getString("menu_sources") ?: "").split(',', ';', '\n')
+    /**
+     * The "Fontes no menu" setting: names or numbers (as in "Fontes"), in the wanted order;
+     * "*" = all (the others, where it is); empty = none.
+     */
+    fun menuSources(): List<String> = if (!::prefs.isInitialized) listOf("*") else
+        (prefs.getString(MENU_KEY) ?: "").split(',', ';', '\n')
             .map { it.trim() }.filter { it.isNotEmpty() }
+
+    /**
+     * The sources of the menu, in order: [all] numbered as in "Fontes" (adult ones at the end),
+     * picked by [wanted] (see [menuSources]).
+     */
+    fun resolveMenu(all: List<CachedSource>, wanted: List<String> = menuSources()): List<CachedSource> {
+        val out = LinkedHashMap<Long, CachedSource>()
+        for (w in wanted) {
+            val match = when {
+                w == "*" -> all
+                w.toIntOrNull() != null -> listOfNotNull(all.getOrNull(w.toInt() - 1))
+                else -> all.filter { s ->
+                    s.name.equals(w, ignoreCase = true) || "${s.name} (${s.lang})".equals(w, ignoreCase = true)
+                }.ifEmpty { all.filter { it.name.startsWith(w, ignoreCase = true) } }
+            }
+            match.forEach { out.putIfAbsent(it.id, it) }
+        }
+        return out.values.toList()
+    }
 
     fun hasRepositories(): Boolean = Selection.from(prefs).let {
         it.repositories.isNotEmpty() || it.useInstalled
@@ -112,7 +204,14 @@ object AniyomiRuntime {
     // ---- small cache of the last loaded sources, used to build the kiosk list quickly ----
 
     @Serializable
-    data class CachedSource(val id: Long, val name: String, val lang: String, val supportsLatest: Boolean, val nsfw: Boolean = false)
+    data class CachedSource(
+        val id: Long,
+        val name: String,
+        val lang: String,
+        val supportsLatest: Boolean,
+        val nsfw: Boolean = false,
+        val pkg: String = "",
+    )
 
     private val cacheFile: File get() = File(app.filesDir, "aniyomi-plugin/sources.json")
 
@@ -129,7 +228,9 @@ object AniyomiRuntime {
     }
 
     private fun saveCache(list: List<LoadedSource>) {
-        val items = list.map { CachedSource(it.id, it.name, it.lang, it.source.supportsLatest, it.nsfw) }
+        val items = list.map { CachedSource(it.id, it.name, it.lang, it.source.supportsLatest, it.nsfw, it.pkg) }
+        // the side menu is built from this list: rebuild it when the sources changed
+        if (items != cachedSources()) MenuRefresh.markMenuChanged()
         cached = items
         runCatching {
             cacheFile.parentFile?.mkdirs()
@@ -138,4 +239,6 @@ object AniyomiRuntime {
     }
 
     private val RELOAD_KEYS = setOf("repositories", "extensions", "languages", "show_nsfw", "use_installed")
+    const val MENU_KEY = "menu_sources"
+    private const val MIGRATED_KEY = "empty_means_none"
 }
