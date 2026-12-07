@@ -89,7 +89,8 @@ class AniyomiSearchQueryHandlerFactory : SearchQueryHandlerFactory() {
 
     private fun current(): SourceFilters {
         // same order and numbers as "Fontes": adult sources at the end
-        val sources = AniyomiRuntime.cachedSources().sortedBy { it.nsfw }
+        val allowed = AniyomiRuntime.allowedIds()
+        val sources = AniyomiRuntime.cachedSources().sortedBy { it.nsfw }.filter { allowed == null || it.id in allowed }
         filters?.takeIf { it.sources == sources }?.let { return it }
         return SourceFilters(sources).also { filters = it }
     }

@@ -51,19 +51,25 @@ class AniyomiService(id: Int) : StreamingService(id, NAME, listOf(MediaCapabilit
     override fun getSubscriptionExtractor(): SubscriptionExtractor? = null
 
     /**
-     * "Fontes" plus, for every source loaded last time, its popular and latest lists.
+     * "Fontes" (unless hidden) plus, for every menu source loaded last time, its popular and latest lists.
      * Built from a small cache file, so that it is cheap even on the main thread.
      */
     override fun getKioskList(): KioskList {
         val list = KioskList(this)
         try {
-            list.addKioskEntry(
-                { service, _, kioskId ->
-                    SourcesKiosk(service, KioskLinkHandlerFactory(kioskId).fromId(kioskId), kioskId)
-                },
-                KioskLinkHandlerFactory(KIOSK_SOURCES),
-                KIOSK_SOURCES,
-            )
+            // "Fontes" hidden by the setting: only the menu sources (it stays when there is none)
+            var first: String? = null
+            val addSources = {
+                list.addKioskEntry(
+                    { service, _, kioskId ->
+                        SourcesKiosk(service, KioskLinkHandlerFactory(kioskId).fromId(kioskId), kioskId)
+                    },
+                    KioskLinkHandlerFactory(KIOSK_SOURCES),
+                    KIOSK_SOURCES,
+                )
+            }
+            val listShown = AniyomiRuntime.listShown()
+            if (listShown) addSources()
             val cached = AniyomiRuntime.cachedSources()
             val duplicated = cached.groupBy { it.name }.filterValues { it.size > 1 }.keys
             val used = HashSet<String>()
@@ -77,6 +83,7 @@ class AniyomiService(id: Int) : StreamingService(id, NAME, listOf(MediaCapabilit
                 for (tab in tabs) {
                     val kioskId = "$label · ${if (tab == Urls.TAB_LATEST) "Recentes" else "Populares"}"
                     if (!used.add(kioskId)) continue
+                    if (first == null) first = kioskId
                     val sourceId = s.id
                     list.addKioskEntry(
                         { service, _, id ->
@@ -87,7 +94,8 @@ class AniyomiService(id: Int) : StreamingService(id, NAME, listOf(MediaCapabilit
                     )
                 }
             }
-            list.setDefaultKiosk(KIOSK_SOURCES)
+            if (!listShown && first == null) addSources()
+            list.setDefaultKiosk(if (listShown || first == null) KIOSK_SOURCES else first)
         } catch (e: Exception) {
             throw ExtractionException(e)
         }

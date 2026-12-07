@@ -76,7 +76,11 @@ class SourcesKiosk(service: StreamingService, linkHandler: ListLinkHandler, kios
 
     override fun getInitialPage(): InfoItemsPage<ChannelInfoItem> {
         val collector = ChannelInfoItemsCollector(serviceId)
-        menuOrder(sources).forEachIndexed { i, s -> collector.commit(SourceItem(s, i + 1)) }
+        // the list hidden by the setting: only the menu sources (with their numbers of the whole list)
+        val allowed = AniyomiRuntime.allowedIds()
+        menuOrder(sources).forEachIndexed { i, s ->
+            if (allowed == null || s.id in allowed) collector.commit(SourceItem(s, i + 1))
+        }
         return InfoItemsPage(collector, null)
     }
 
@@ -329,7 +333,8 @@ class AniyomiSearchExtractor(service: StreamingService, linkHandler: SearchQuery
     }
 
     private fun search(number: Int, sourceIds: List<Long>): InfoItemsPage<InfoItem> {
-        val sources = AniyomiRuntime.sources().filter { it.id in sourceIds }
+        val allowed = AniyomiRuntime.allowedIds()
+        val sources = AniyomiRuntime.sources().filter { it.id in sourceIds && (allowed == null || it.id in allowed) }
         if (sources.isEmpty() && number == 1) throw ContentNotAvailableException(noSourcesMessage())
         val query = searchString
         val gate = Semaphore(PARALLEL)

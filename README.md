@@ -26,6 +26,7 @@ Watch what [Aniyomi](https://github.com/aniyomiorg/aniyomi) anime extensions off
 | Editar textos em várias linhas | Opens one of the list settings in a multi-line editor, one item per line (PipePipe itself only shows one line). |
 | Mostrar fontes +18 | Load NSFW extensions too. |
 | Usar extensões instaladas | Also load extension apps installed on the device (only the ones Android lets PipePipe see: on Android 11+ apps are hidden from each other). |
+| Mostrar a lista "Fontes" no menu | On by default. Off: the side menu shows only the sources of "Fontes no menu" (no "Fontes" list) and the search looks only in them. With the settings password, nobody can reach other sources. |
 | Senha das configurações | Sets, changes or removes a password (none by default). With one, these settings ask for it every time they open: cancelled or wrong, the screen closes. It does not stop uninstalling the plugin or clearing PipePipe's data. |
 
 Every list has *Marcar todas* / *Nenhuma* buttons and a `*` button (all, also the ones that come

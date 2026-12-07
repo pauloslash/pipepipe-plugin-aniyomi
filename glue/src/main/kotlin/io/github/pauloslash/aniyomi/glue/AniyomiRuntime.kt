@@ -68,7 +68,7 @@ object AniyomiRuntime {
                 // the menu is built from the sources of last time: load the new ones now
                 MenuRefresh.schedule()
             }
-            if (key == MENU_KEY) MenuRefresh.markMenuChanged()
+            if (key == MENU_KEY || key == LIST_KEY) MenuRefresh.markMenuChanged()
             if (key == ExtensionPicker.KEY) ExtensionPicker.onToggle(preferences)
             if (key == ExtensionPicker.KEY_MENU) ExtensionPicker.onToggleMenu(preferences)
             if (key == ExtensionPicker.KEY_LANGUAGES) ExtensionPicker.onToggleLanguages(preferences)
@@ -202,6 +202,13 @@ object AniyomiRuntime {
         return out.values.toList()
     }
 
+    /** The "Fontes" list in the menu, with every source (setting [LIST_KEY], on by default). */
+    fun listShown(): Boolean = !::prefs.isInitialized || prefs.getBoolean(LIST_KEY)
+
+    /** The sources that may be shown and searched: all, or with the list hidden only the menu ones. */
+    fun allowedIds(): Set<Long>? = if (listShown()) null else
+        resolveMenu(cachedSources().sortedBy { it.nsfw }).map { it.id }.toSet()
+
     fun hasRepositories(): Boolean = Selection.from(prefs).let {
         it.repositories.isNotEmpty() || it.useInstalled
     }
@@ -245,5 +252,7 @@ object AniyomiRuntime {
 
     private val RELOAD_KEYS = setOf("repositories", "extensions", "languages", "show_nsfw", "use_installed")
     const val MENU_KEY = "menu_sources"
+    /** Off: only the sources of the menu are reachable ("Fontes" and the search show only them). */
+    const val LIST_KEY = "show_sources_list"
     private const val MIGRATED_KEY = "empty_means_none"
 }

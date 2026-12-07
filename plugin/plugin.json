@@ -1,8 +1,8 @@
 {
   "pluginId": "io.github.pauloslash.aniyomi",
   "name": "Aniyomi",
-  "versionCode": 15,
-  "versionName": "0.3.1",
+  "versionCode": 16,
+  "versionName": "0.4.0",
   "apiVersion": "1.0",
   "author": "pauloslash",
   "entryClass": "io.github.pauloslash.aniyomi.AniyomiPlugin",
@@ -102,6 +102,13 @@
       "type": "boolean",
       "title": "Usar extensões instaladas no aparelho",
       "summary": "Além das baixadas dos repositórios (só as que o Android deixar o app ver)",
+      "default": "true"
+    },
+    {
+      "key": "show_sources_list",
+      "type": "boolean",
+      "title": "Mostrar a lista \"Fontes\" no menu",
+      "summary": "Desligado: o menu mostra só as fontes escolhidas em \"Fontes no menu\", e a busca procura só nelas. Junto com a senha das configurações, impede abrir outras fontes",
       "default": "true"
     },
     {
