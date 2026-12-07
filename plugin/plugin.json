@@ -1,8 +1,8 @@
 {
   "pluginId": "io.github.pauloslash.aniyomi",
   "name": "Aniyomi",
-  "versionCode": 14,
-  "versionName": "0.3.0",
+  "versionCode": 15,
+  "versionName": "0.3.1",
   "apiVersion": "1.0",
   "author": "pauloslash",
   "entryClass": "io.github.pauloslash.aniyomi.AniyomiPlugin",
@@ -103,6 +103,13 @@
       "title": "Usar extensões instaladas no aparelho",
       "summary": "Além das baixadas dos repositórios (só as que o Android deixar o app ver)",
       "default": "true"
+    },
+    {
+      "key": "aniyomi_settings_lock",
+      "type": "boolean",
+      "title": "Senha das configurações",
+      "summary": "Ligue para definir, trocar ou remover a senha. Com senha, ela é pedida sempre que estas configurações abrirem",
+      "default": "false"
     }
   ]
 }

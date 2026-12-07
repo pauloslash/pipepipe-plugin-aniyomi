@@ -48,6 +48,9 @@ object AniyomiRuntime {
         Injekt.getInstance<NetworkHelper>(NetworkHelper::class.java)
     }
 
+    /** The switch of the settings password (SettingsLock). */
+    const val LOCK_KEY = "aniyomi_settings_lock"
+
     @Volatile
     private var listening = false
 
@@ -56,6 +59,8 @@ object AniyomiRuntime {
         if (listening) return
         listening = true
         migrate(preferences)
+        // the settings password (none until set)
+        runCatching { SettingsLock.install(preferences, LOCK_KEY, arrayOf("Senha das configurações", "Senha atual", "Nova senha (vazia = sem senha)", "Repita a nova senha", "Senha errada", "As senhas não são iguais", "Senha salva", "Senha removida", "Digite a senha das configurações", "Abra as configurações de novo e tente outra vez")) }
         ExtensionPicker.watchActivities(app)
         preferences.addChangeListener { key ->
             if (key in RELOAD_KEYS) {
