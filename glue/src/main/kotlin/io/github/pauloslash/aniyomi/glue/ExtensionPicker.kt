@@ -487,6 +487,11 @@ object ExtensionPicker {
             .show()
     }
 
+    /** Runs [block] on the main thread after [ms]. */
+    fun postDelayed(ms: Long, block: () -> Unit) {
+        main.postDelayed(block, ms)
+    }
+
     /** Runs [block] on the main thread. */
     fun post(block: () -> Unit) {
         main.post(block)
