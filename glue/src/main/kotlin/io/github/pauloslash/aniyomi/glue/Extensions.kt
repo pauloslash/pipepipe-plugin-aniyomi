@@ -62,7 +62,7 @@ class Selection(
     /** "*" (or nothing) in the languages: every language. */
     val allLanguages: Boolean get() = languages.isEmpty() || languages.any { it == "*" }
 
-    /** "*" in the extensions: every one (empty: none). */
+    /** "*" in the extensions: the ones installed on the device (empty: none). */
     val allExtensions: Boolean get() = extensions.any { it == "*" }
 
     fun wantsLanguage(lang: String): Boolean =
@@ -101,8 +101,8 @@ class Selection(
 
 /**
  * Finds, downloads and loads Aniyomi extensions:
- * - from the repositories in the settings: the APK is downloaded into the app files and loaded
- *   without installing it;
+ * - from the repositories in the settings: the APK is downloaded into the app cache and loaded
+ *   without installing it (Android's "Clear cache" may delete it: it is downloaded again);
  * - from extension apps installed on the device, when Android lets the app see them.
  */
 class ExtensionLoader(
@@ -111,11 +111,11 @@ class ExtensionLoader(
     private val network: NetworkHelper,
     private val json: Json,
 ) {
-    private val root = File(context.filesDir, "aniyomi-plugin")
-    private val extDir = File(root, "ext")
-    private val repoDir = File(root, "repos")
+    private val extDir = extDir(context)
+    private val repoDir = repoDir(context)
 
     fun load(selection: Selection): List<LoadedSource> {
+        moveOldFiles(context)
         extDir.mkdirs()
         repoDir.mkdirs()
         val result = LinkedHashMap<Long, LoadedSource>()
@@ -135,9 +135,10 @@ class ExtensionLoader(
 
         val installed = if (selection.useInstalled) installedExtensions() else emptyList()
         val installedPkgs = installed.mapTo(HashSet()) { it.packageName }
-        // "*" with extensions installed on the device: the repositories only bring newer versions
-        // of those (not every extension of the repository)
-        val onlyUpdates = installed.isNotEmpty() && selection.allExtensions
+        // "*" = the extensions installed on the device: the repositories only bring newer versions
+        // of those, never every extension of the repository (none installed: none). Extensions
+        // of a repository are only used when chosen by name.
+        val onlyUpdates = selection.allExtensions
 
         if (selection.useInstalled) {
             for (info in installed) {
@@ -186,8 +187,20 @@ class ExtensionLoader(
                 }.onFailure { Log.w(TAG, "Could not load ${ext.pkg} from $repoUrl", it) }
             }
         }
+        removeUnused(loadedPkgs)
         return result.values.filter { selection.wantsSourceLang(it.lang) }
             .sortedWith(compareBy({ it.name.lowercase() }, { it.lang }))
+    }
+
+    /** APKs of extensions no longer chosen (and leftovers of failed downloads) are deleted. */
+    private fun removeUnused(loadedPkgs: Set<String>) {
+        extDir.listFiles()?.forEach { f ->
+            val pkg = pkgOfFile(f.name)
+            if (pkg == null || pkg !in loadedPkgs) {
+                Log.i(TAG, "removing unused ${f.name}")
+                f.deleteRecursively()
+            }
+        }
     }
 
     /** An extension shown in the "choose extensions" list. */
@@ -341,6 +354,40 @@ class ExtensionLoader(
 
     companion object {
         private val loaders = HashMap<String, ClassLoader>()
+
+        /** Downloaded extension APKs ("<pkg>-<code>.apk") and their native libraries ("<pkg>-lib"). */
+        fun extDir(context: Context) = File(context.cacheDir, "aniyomi-plugin/ext")
+
+        /** Last copy of each repository index (used offline). */
+        fun repoDir(context: Context) = File(context.cacheDir, "aniyomi-plugin/repos")
+
+        /** The package of a file of [extDir] (null: a leftover). */
+        fun pkgOfFile(name: String): String? = when {
+            name.endsWith(".apk") -> name.removeSuffix(".apk").substringBeforeLast('-').takeIf { it.isNotEmpty() && it != name }
+            name.endsWith("-lib") -> name.removeSuffix("-lib")
+            else -> null
+        }
+
+        /**
+         * Up to 0.4.0 the APKs and indexes were kept with the app data, where "Clear cache" does
+         * not reach: they are deleted once (downloaded again into the cache when needed).
+         */
+        fun moveOldFiles(context: Context) {
+            runCatching {
+                val old = File(context.filesDir, "aniyomi-plugin")
+                for (name in listOf("ext", "repos")) File(old, name).takeIf { it.exists() }?.deleteRecursively()
+            }
+        }
+
+        /** Extension names and languages from the saved repository indexes (pkg -> "Name (lang)"). */
+        fun knownNames(context: Context, json: Json): Map<String, String> {
+            val out = HashMap<String, String>()
+            repoDir(context).listFiles()?.forEach { f ->
+                runCatching { json.decodeFromString<List<RepoExtension>>(f.readText()) }.getOrNull()
+                    ?.forEach { e -> out.putIfAbsent(e.pkg, "${e.name.removePrefix("Aniyomi: ")} (${e.lang})") }
+            }
+            return out
+        }
 
         /** Extension apps installed on the device (only the ones Android lets the app see). */
         @Suppress("DEPRECATION")

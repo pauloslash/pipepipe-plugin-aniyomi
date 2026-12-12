@@ -74,6 +74,7 @@ object AniyomiRuntime {
             if (key == ExtensionPicker.KEY_LANGUAGES) ExtensionPicker.onToggleLanguages(preferences)
             if (key == ExtensionPicker.KEY_EDIT) ExtensionPicker.onToggleEdit(preferences)
             if (key == SourceSettings.KEY) SourceSettings.onToggle(preferences)
+            if (key == StorageScreen.KEY) StorageScreen.onToggle(preferences)
         }
         MenuRefresh.start(app)
     }

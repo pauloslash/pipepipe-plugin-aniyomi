@@ -5,9 +5,9 @@ dependencies {
 }
 
 def signingKey = providers.gradleProperty('pluginSigningKey')
-        .orElse(System.getProperty('user.home') + '/.config/pipepipe-fork/plugin-signing.key')
+        .orElse(System.getProperty('user.home') + '/.config/extsmith/signing/repos/pp-default/plugin-signing.key')
 
-// No genKey task on purpose: the key in ~/.config/pipepipe-fork is shared by all our plugins
+// No genKey task on purpose: the key of the repository (ExtSmith's pp-default) is shared by all our plugins
 // and the app pins it on first install. Never replace it.
 
 tasks.register('index', JavaExec) {

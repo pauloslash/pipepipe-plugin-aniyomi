@@ -90,10 +90,9 @@ object ExtensionPicker {
         }
         val selection = Selection.from(prefs)
         val all = selection.allExtensions
-        val anyInstalled = choices.any { it.installed }
         fun inUse(c: ExtensionLoader.Choice) = when {
-            // "*": the installed ones, or every one when none is installed
-            all -> c.installed || !anyInstalled
+            // "*": the installed ones
+            all -> c.installed
             else -> selection.wantsExtension(c.name, c.pkg, c.lang, c.nsfw) ||
                 selection.wantsExtension(c.name, c.pkg, "all", c.nsfw)
         }
@@ -118,10 +117,10 @@ object ExtensionPicker {
                     else "Aniyomi: ${picked.size} extensões escolhidas. Carregando as fontes…",
                 )
             },
-            allLabel = "Usar \"*\"",
+            allLabel = "Só instaladas (*)",
             onAll = {
                 prefs.putString(EXTENSIONS, "*")
-                toast("Aniyomi: usando \"*\" (as instaladas, ou todas se não houver instaladas)")
+                toast("Aniyomi: usando \"*\" (só as instaladas no aparelho)")
             },
             onDismiss = {
                 done(prefs)
@@ -486,6 +485,11 @@ object ExtensionPicker {
                 if (!activity.isFinishing) activity.recreate()
             }
             .show()
+    }
+
+    /** Runs [block] on the main thread. */
+    fun post(block: () -> Unit) {
+        main.post(block)
     }
 
     fun toast(msg: String) {

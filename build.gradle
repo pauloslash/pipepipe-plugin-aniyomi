@@ -2,7 +2,7 @@
 //
 //   ./gradlew assembleRepo     -> build/repo/aniyomi-<versionCode>.ppp
 //   ./gradlew :tools:index     -> build/repo/index.json (signed with
-//                                 ~/.config/pipepipe-fork/plugin-signing.key)
+//                                 ~/.config/extsmith/signing/repos/pp-default/plugin-signing.key)
 //
 // Package layout:
 //   classes.dex        the shim (Java): entry class + child-first class loader
