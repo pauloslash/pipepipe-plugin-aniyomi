@@ -15,6 +15,7 @@ import org.schabi.newpipe.extractor.plugin.PluginPreferences
  */
 object PluginVpn {
     private const val TEST = "extsmith_vpn_test"
+    private const val VPNS = "extsmith_vpn_vpns"
     private const val RETRY = "Abra as configurações de novo e tente outra vez"
 
     private val TEXTS = arrayOf(
@@ -63,10 +64,11 @@ object PluginVpn {
             Pickers.marker = AniyomiRuntime.LOCK_KEY
             Pickers.install(p, JsonParser.array().from(PICKERS), RETRY)
             Pickers.action(p, TEST, null, null, RETRY) { v.test() }
+            Pickers.action(p, VPNS, null, null, RETRY) { Pickers.openVpnSettings() }
             Pickers.summary(ExtSmithVpn.ON) { v.summary() }
             v.bindSummary { Pickers.refreshNow() }
         }
-        p.addChangeListener { k -> if (k.startsWith("extsmith_vpn_") && k != TEST) v.changedSoon() }
+        p.addChangeListener { k -> if (k.startsWith("extsmith_vpn_") && k != TEST && k != VPNS) v.changedSoon() }
         // The choice for when the app opens, and a quiet test when on
         v.on
     }
