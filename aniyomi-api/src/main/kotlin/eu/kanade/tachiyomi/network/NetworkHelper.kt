@@ -24,7 +24,7 @@ class NetworkHelper(
     val cookieManager: AndroidCookieJar
         get() = cookieJar
 
-    val client: OkHttpClient = OkHttpClient.Builder()
+    val client: OkHttpClient = wrap(OkHttpClient.Builder()
         .cookieJar(cookieJar)
         .connectTimeout(30, TimeUnit.SECONDS)
         .readTimeout(30, TimeUnit.SECONDS)
@@ -32,7 +32,7 @@ class NetworkHelper(
         .cache(Cache(File(context.cacheDir, "aniyomi_plugin_network_cache"), 5L * 1024 * 1024))
         .addInterceptor(UncaughtExceptionInterceptor())
         .addInterceptor(UserAgentInterceptor(::defaultUserAgentProvider))
-        .build()
+        .build())
 
     @Deprecated("The regular client handles Cloudflare by default")
     @Suppress("UNUSED")
@@ -41,6 +41,11 @@ class NetworkHelper(
     fun defaultUserAgentProvider(): String = DEFAULT_USER_AGENT
 
     companion object {
+        /** Set by the plugin before the first use: the client through its VPN / proxy. */
+        @JvmStatic
+        @Volatile
+        var wrap: (OkHttpClient) -> OkHttpClient = { it }
+
         const val DEFAULT_USER_AGENT =
             "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) " +
                 "Chrome/131.0.0.0 Mobile Safari/537.36"

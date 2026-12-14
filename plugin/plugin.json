@@ -1,8 +1,8 @@
 {
   "pluginId": "io.github.pauloslash.aniyomi",
   "name": "Aniyomi",
-  "versionCode": 18,
-  "versionName": "0.6.0",
+  "versionCode": 19,
+  "versionName": "0.7.0",
   "apiVersion": "1.0",
   "author": "pauloslash",
   "entryClass": "io.github.pauloslash.aniyomi.AniyomiPlugin",
@@ -123,6 +123,40 @@
       "type": "boolean",
       "title": "Apagar todos os dados (restaurar padrão)",
       "summary": "Ligue para zerar o plugin: apaga extensões baixadas, cache, lista de fontes, as configurações de cada fonte e todas as configurações do plugin (desinstalar o plugin não apaga nada disso). Extensões instaladas como APK ficam. Pede confirmação duas vezes e reinicia o PipePipe",
+      "default": "false"
+    },
+    {
+      "key": "extsmith_vpn_on",
+      "type": "boolean",
+      "title": "VPN / proxy",
+      "summary": "Ativa: tudo o que as extensões acessam (páginas, capas, vídeos, legendas, repositórios) passa pela VPN. Se ela cair, nada é acessado até ela voltar ou até você desativá-la aqui",
+      "default": "false"
+    },
+    {
+      "key": "extsmith_vpn_start_pick",
+      "type": "boolean",
+      "title": "VPN ao abrir o app",
+      "summary": "Toque para escolher na lista",
+      "default": "false"
+    },
+    {
+      "key": "extsmith_vpn_mode_pick",
+      "type": "boolean",
+      "title": "Tipo de VPN",
+      "summary": "Toque para escolher na lista",
+      "default": "false"
+    },
+    {
+      "key": "extsmith_vpn_proxy",
+      "type": "string",
+      "title": "Endereço do proxy",
+      "summary": "socks5://usuário:senha@servidor:porta ou http://servidor:porta (só no tipo Proxy). Na VPN do Android, ligue-a num app de VPN (WireGuard, OpenVPN, o app do provedor), se puder só para este app: o plugin só se conecta enquanto ela estiver ligada"
+    },
+    {
+      "key": "extsmith_vpn_test",
+      "type": "boolean",
+      "title": "Testar a VPN",
+      "summary": "Mostra o IP que os sites veem através dela",
       "default": "false"
     },
     {

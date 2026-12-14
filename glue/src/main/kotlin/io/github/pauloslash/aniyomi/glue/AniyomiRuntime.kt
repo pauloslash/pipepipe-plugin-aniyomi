@@ -59,6 +59,8 @@ object AniyomiRuntime {
         if (listening) return
         listening = true
         migrate(preferences)
+        // the VPN / proxy, before the network is first used
+        PluginVpn.init(preferences)
         // the settings password (none until set)
         runCatching { SettingsLock.install(preferences, LOCK_KEY, arrayOf("Senha das configurações", "Senha atual", "Nova senha (vazia = sem senha)", "Repita a nova senha", "Senha errada", "As senhas não são iguais", "Senha salva", "Senha removida", "Digite a senha das configurações", "Abra as configurações de novo e tente outra vez")) }
         ExtensionPicker.watchActivities(app)

@@ -123,7 +123,7 @@ class SourceChannelExtractor(service: StreamingService, linkHandler: ListLinkHan
     }
 
     override fun getName(): String = SourceItem.displayName(s)
-    override fun getAvatarUrl(): String? = s.iconUrl
+    override fun getAvatarUrl(): String? = PluginVpn.media(s.iconUrl)
     override fun getSubscriberCount(): Long = UNKNOWN_SUBSCRIBER_COUNT
     override fun getDescription(): String =
         "Extensão ${s.extensionName} (${s.pkg}), idioma ${s.lang}. Os animes estão na aba Playlists."
@@ -185,11 +185,11 @@ class AnimePlaylistExtractor(service: StreamingService, linkHandler: ListLinkHan
     }
 
     override fun getName(): String = anime.title
-    override fun getThumbnailUrl(): String = anime.thumbnail_url ?: ""
-    override fun getBannerUrl(): String = anime.background_url ?: ""
+    override fun getThumbnailUrl(): String = PluginVpn.media(anime.thumbnail_url) ?: ""
+    override fun getBannerUrl(): String = PluginVpn.media(anime.background_url) ?: ""
     override fun getUploaderUrl(): String = Urls.source(s.id)
     override fun getUploaderName(): String = s.name
-    override fun getUploaderAvatarUrl(): String = s.iconUrl ?: ""
+    override fun getUploaderAvatarUrl(): String = PluginVpn.media(s.iconUrl) ?: ""
     override fun isUploaderVerified(): Boolean = false
     override fun getStreamCount(): Long = episodes.size.toLong()
 
@@ -237,10 +237,10 @@ class EpisodeStreamExtractor(service: StreamingService, linkHandler: LinkHandler
     override fun getName(): String =
         episodeTitle(parsed.param("t") ?: "", parsed.param("n") ?: "")
 
-    override fun getThumbnailUrl(): String = parsed.param("th") ?: ""
+    override fun getThumbnailUrl(): String = PluginVpn.media(parsed.param("th")) ?: ""
     override fun getUploaderUrl(): String = Urls.source(s.id)
     override fun getUploaderName(): String = parsed.param("t")?.takeIf { it.isNotBlank() } ?: s.name
-    override fun getUploaderAvatarUrl(): String = s.iconUrl ?: ""
+    override fun getUploaderAvatarUrl(): String = PluginVpn.media(s.iconUrl) ?: ""
     override fun getDescription(): Description =
         Description("${s.name} · ${s.extensionName}", Description.PLAIN_TEXT)
     override fun getStreamType(): StreamType = StreamType.VIDEO_STREAM
@@ -267,7 +267,8 @@ class EpisodeStreamExtractor(service: StreamingService, linkHandler: LinkHandler
         val hls = hlsByUrl[url] ?: (".m3u8" in path || "m3u8" in url.lowercase())
         VideoStream.Builder()
             .setId("aniyomi-$index")
-            .setContent(url, true)
+            // through the plugin's server while the VPN is on (the app's player loads it itself)
+            .setContent(PluginVpn.media(url, headersOf(video)) ?: url, true)
             .setDeliveryMethod(if (hls) DeliveryMethod.HLS else DeliveryMethod.PROGRESSIVE_HTTP)
             .setMediaFormat(
                 when {
@@ -296,7 +297,7 @@ class EpisodeStreamExtractor(service: StreamingService, linkHandler: LinkHandler
                 runCatching {
                     SubtitlesStream.Builder()
                         .setId("sub-$index")
-                        .setContent(track.url, true)
+                        .setContent(PluginVpn.media(track.url, headersOf(video)) ?: track.url, true)
                         .setMediaFormat(format)
                         .setDeliveryMethod(DeliveryMethod.PROGRESSIVE_HTTP)
                         .setLanguageCode(track.lang.ifBlank { "und" })
