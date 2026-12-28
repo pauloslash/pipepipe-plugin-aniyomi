@@ -185,8 +185,8 @@ class AnimePlaylistExtractor(service: StreamingService, linkHandler: ListLinkHan
     }
 
     override fun getName(): String = anime.title
-    override fun getThumbnailUrl(): String = PluginVpn.media(anime.thumbnail_url) ?: ""
-    override fun getBannerUrl(): String = PluginVpn.media(anime.background_url) ?: ""
+    override fun getThumbnailUrl(): String = Covers.of(s, anime.thumbnail_url) ?: ""
+    override fun getBannerUrl(): String = Covers.of(s, anime.background_url) ?: ""
     override fun getUploaderUrl(): String = Urls.source(s.id)
     override fun getUploaderName(): String = s.name
     override fun getUploaderAvatarUrl(): String = PluginVpn.media(s.iconUrl) ?: ""
@@ -237,7 +237,7 @@ class EpisodeStreamExtractor(service: StreamingService, linkHandler: LinkHandler
     override fun getName(): String =
         episodeTitle(parsed.param("t") ?: "", parsed.param("n") ?: "")
 
-    override fun getThumbnailUrl(): String = PluginVpn.media(parsed.param("th")) ?: ""
+    override fun getThumbnailUrl(): String = Covers.of(s, parsed.param("th"), whole = true) ?: ""
     override fun getUploaderUrl(): String = Urls.source(s.id)
     override fun getUploaderName(): String = parsed.param("t")?.takeIf { it.isNotBlank() } ?: s.name
     override fun getUploaderAvatarUrl(): String = PluginVpn.media(s.iconUrl) ?: ""
@@ -272,11 +272,12 @@ class EpisodeStreamExtractor(service: StreamingService, linkHandler: LinkHandler
             .setDeliveryMethod(if (hls) DeliveryMethod.HLS else DeliveryMethod.PROGRESSIVE_HTTP)
             .setMediaFormat(
                 when {
-                    hls -> null
-                    path.endsWith(".webm") -> MediaFormat.WEBM
+                    // (HLS as the app's own: without a format its download window closes the app)
+                    !hls && path.endsWith(".webm") -> MediaFormat.WEBM
                     else -> MediaFormat.MPEG_4
                 },
             )
+            .setCodec(if (hls) "hls" else "")
             .setIsVideoOnly(false)
             .setResolution(video.videoTitle.ifBlank { video.resolution?.let { "${it}p" } ?: "?" })
             .setRequestHeaders(headersOf(video))

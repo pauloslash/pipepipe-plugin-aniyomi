@@ -31,7 +31,7 @@ class SourceItem(private val s: LoadedSource, private val number: Int = 0) : Cha
 class AnimeItem(private val s: LoadedSource, private val anime: SAnime) : PlaylistInfoItemExtractor {
     override fun getName(): String = anime.title
     override fun getUrl(): String = Urls.anime(s.id, anime.url, anime.title, anime.thumbnail_url)
-    override fun getThumbnailUrl(): String? = PluginVpn.media(anime.thumbnail_url)
+    override fun getThumbnailUrl(): String? = Covers.of(s, anime.thumbnail_url)
     override fun getUploaderName(): String = s.name
     override fun getUploaderUrl(): String = Urls.source(s.id)
     override fun getStreamCount(): Long = -1
@@ -52,7 +52,7 @@ class EpisodeItem(
     override fun getUrl(): String =
         Urls.episode(s.id, episode.url, episode.name, animeUrl, animeTitle, thumbnail)
     override fun getThumbnailUrl(): String? =
-        PluginVpn.media(if (single) thumbnail ?: episode.preview_url else episode.preview_url ?: thumbnail)
+        Covers.of(s, if (single) thumbnail ?: episode.preview_url else episode.preview_url ?: thumbnail)
     override fun getStreamType(): StreamType = StreamType.VIDEO_STREAM
     override fun getDuration(): Long = -1
     override fun getViewCount(): Long = -1
